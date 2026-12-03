@@ -82,3 +82,5 @@ The indexed V14 source supplies the exact overview tile icon paths (eye, scroll,
 
 ## V14 desktop retest layout follow-up
 The retest of deployed PR #59 verified the original five findings. Follow-up places native option previews near the introduction or an exact matching authored inline feature (e.g. Infernal Retaliation); specialization feature progression precedes activity details. Choice-control groups default open while numeric advanced inputs remain collapsed; compact metrics and size comparisons improve scanability. No gameplay values or option membership are derived in Wiki. Live mobile/tablet and matched post-deployment visuals remain outstanding.
+
+The Bard overview resolves three design-selected feature references from current grants, verifying identity and owner and using current Core descriptions. Artistic advancement joins the existing Core resource table and selection schedule by exact published level, with a standalone schedule fallback if the resource table is absent or mismatched. This is a display projection only. No additional Core API or catalog changes are needed.

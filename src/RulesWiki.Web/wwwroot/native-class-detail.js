@@ -183,7 +183,7 @@ function renderArtisticProgression({ id, classId, getRule, fingerprint, onSchedu
     section.append(content, node("a", { text: "Full artistic advancement rules", attributes: { href: hrefForRule(id) } }));
     const fields = [["specializationProgressionLevels", "Specialization progression"],
         ["techniqueSelectionLevels", "Technique selection opportunities"]];
-    Promise.resolve().then(() => getRule(id)).then(envelope => {
+    const scheduleRead = Promise.resolve().then(() => getRule(id)).then(envelope => {
         const record = envelope?.rule;
         const source = record?.definition?.definition ?? record?.definition;
         if (record?.id !== id || record.kind !== "rule" || source?.classId !== classId ||
@@ -205,11 +205,43 @@ function renderArtisticProgression({ id, classId, getRule, fingerprint, onSchedu
                 node("th", { text: level, attributes: { scope: "row" } }),
                 ...schedules.map(([key]) => node("td", { text: source[key].includes(level) ? "Scheduled" : "—",
                     attributes: { "data-artistic-schedule": key, "data-level": level } }))))));
+        const scheduleTable = node("div", { className: "native-class-table-scroll", attributes: { role: "region", tabindex: "0",
+            "aria-label": "Artistic advancement schedule" } }, table);
         content.replaceChildren(...(typeof source.description === "string" ? ruleParagraphs(source.description, node) : []),
-            node("div", { className: "native-class-table-scroll", attributes: { role: "region", tabindex: "0",
-                "aria-label": "Artistic advancement schedule" } }, table),
+            scheduleTable,
             node("p", { className: "native-class-help", text: "Selection and progression depend on the applicable Expression and published prerequisites." }));
-    }).catch(() => content.replaceChildren(node("p", { text: "Artistic advancement reference unavailable." })));
+        return { source, schedules, levels, scheduleTable };
+    }).catch(() => {
+        content.replaceChildren(node("p", { text: "Artistic advancement reference unavailable." }));
+        return null;
+    });
+    // Join only an explicitly recognized Core table and the matching level
+    // domain. All values and schedule occurrences remain Core-owned.
+    section.referenceTableOptions = {
+        tablesFirst: true,
+        async projectTables(tables) {
+            const schedule = await scheduleRead;
+            if (!schedule) return tables;
+            const candidates = tables.filter(t => t.title === "Level-by-level resource reference" &&
+                t.columns[0] === "Bard level" &&
+                t.rows.length === schedule.levels.length &&
+                new Set(t.rows.map(row => row[0])).size === t.rows.length &&
+                t.rows.every(row => schedule.levels.includes(Number(row[0])) && String(Number(row[0])) === row[0]));
+            if (candidates.length !== 1) {
+                schedule.scheduleTable.hidden = false;
+                return tables;
+            }
+            const selected = candidates[0];
+            schedule.scheduleTable.hidden = true;
+            return tables.map(t => t !== selected ? t : ({
+                title: "Artistic resources and advancement",
+                columns: [...t.columns, ...schedule.schedules.map(([, title]) => title)],
+                rows: t.rows.map(row => [...row, ...schedule.schedules.map(([key]) =>
+                    schedule.source[key].includes(Number(row[0])) ? "Scheduled" : "—")])
+            }));
+        },
+        restoreTables() { scheduleRead.then(schedule => { if (schedule) schedule.scheduleTable.hidden = false; }); }
+    };
     return section;
 }
 
@@ -734,6 +766,42 @@ export function renderNativeClass(rule, {
             }
         }
         overview.append(cards);
+    }
+    // Design-selected presentation references, checked against the current
+    // grants. Resolve names and descriptions rather than copying rule prose.
+    const overviewFeatureRoles = rule.id === "class.bard" && definition.artisticExpressionRuleId ? [
+        ["class-feature.bard.bardic-inspiration-level-1", "star"],
+        ["class-feature.bard.restorative-expression", "heart"],
+        ["class-feature.bard.spellcasting", "wand"]
+    ] : [];
+    const featured = overviewFeatureRoles.filter(([id]) => firstLevel.has(id));
+    if (featured.length && loadRule && catalogFingerprint) {
+        const summary = node("section", { className: "native-class-overview-features" },
+            node("h3", { text: "The power of artistic expression" }));
+        const slots = featured.map(([id, symbol]) => {
+            const item = node("article", { className: "native-class-overview-feature", attributes: { "data-feature-id": id } });
+            item.hidden = true;
+            summary.append(item);
+            return { id, symbol, item };
+        });
+        summary.hidden = true;
+        overview.append(summary);
+        Promise.resolve().then(() => Promise.all(slots.map(async ({id, symbol, item}) => {
+            try {
+                const envelope = await loadRule(id);
+                const record = envelope?.rule;
+                const outer = record?.definition;
+                const source = outer?.definition ?? outer;
+                if (record?.id !== id || !["class-feature", "classFeature"].includes(record.kind) ||
+                    (outer?.parentClass ?? source?.parentClass) !== rule.id ||
+                    typeof record.name !== "string" || typeof source?.description !== "string") return;
+                item.append(node("span", { className: "native-class-choice-symbol symbol-" + symbol, attributes: { "aria-hidden": "true" } }),
+                    node("div", {}, node("a", { text: record.name, attributes: { href: "#" + featureAnchor(id, firstLevel.get(id), firstLevel) } }),
+                        node("p", { text: source.description })));
+                item.hidden = false;
+                summary.hidden = false;
+            } catch { /* The feature index remains available; never invent a summary. */ }
+        })));
     }
     overview.append(traits);
     const navigation = node("nav", { className: "native-class-navigation", attributes: { "aria-label": "Class sections" } });

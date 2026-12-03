@@ -46,7 +46,7 @@ const element = (tag, content, attrs = {}) => {
     for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
     return el;
 };
-export function renderClassReferencePreview(reader, ruleId) {
+export function renderClassReferencePreview(reader, ruleId, { projectTables = null, restoreTables = null, tablesFirst = false } = {}) {
     if (typeof reader?.classReference !== "function") return null;
     const section = element("section", undefined, { class: "native-class-calculated-reference" });
     section.hidden = true;
@@ -67,6 +67,7 @@ export function renderClassReferencePreview(reader, ruleId) {
             if (request !== revision || !section.isConnected) return;
             if (value === null) {
                 content.replaceChildren();
+                restoreTables?.();
                 section.hidden = true;
                 return;
             }
@@ -135,7 +136,9 @@ export function renderClassReferencePreview(reader, ruleId) {
                 item.append(element("dt", fact.label), element("dd", fact.value));
                 facts.append(item);
             }
-            const tables = value.tables.map(table => {
+            const projected = projectTables ? await projectTables(value.tables) : value.tables;
+            if (request !== revision || !section.isConnected) return;
+            const tables = projected.map(table => {
                 const wrap = element("div", undefined, { class: "native-class-table-scroll", role: "region", tabindex: "0", "aria-label": table.title });
                 const grid = element("table", undefined, { class: "native-class-option-progression" });
                 const head = element("thead"), header = element("tr");
@@ -205,13 +208,14 @@ export function renderClassReferencePreview(reader, ruleId) {
             });
             const charts = (value.charts ?? []).map(chart => renderProgressionChart(chart.title, chart.series, chart.xLabel)).filter(Boolean);
             const results = element("div", undefined, { class: "native-class-preview-results" });
-            results.append(facts, ...meters, ...sizes, ...groups, ...charts, ...tables);
+            results.append(facts, ...meters, ...sizes, ...groups, ...(tablesFirst ? [...tables, ...charts] : [...charts, ...tables]));
             content.replaceChildren(heading, description, controls, ...disclosures, results);
             if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
             status.textContent = "";
         } catch {
             if (request !== revision || !section.isConnected) return;
             section.hidden = false;
+            restoreTables?.();
             // Do not leave old results visible after a failed snapshot read.
             const retry = element("button", "Retry current reference", { type: "button" });
             retry.addEventListener("click", () => load(lastInputs));

@@ -172,8 +172,9 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             searchRules: reader ? filters => reader.search(filters) : null,
             catalogFingerprint: detail.fingerprint
         });
-        const preview = renderClassReferencePreview(reader, rule.id);
-        if (preview) (classPage.querySelector(".native-class-artistic-progression") ?? classPage.querySelector("#native-class-progression"))?.append(preview);
+        const artistic = classPage.querySelector(".native-class-artistic-progression");
+        const preview = renderClassReferencePreview(reader, rule.id, artistic?.referenceTableOptions ?? {});
+        if (preview) (artistic ?? classPage.querySelector("#native-class-progression"))?.append(preview);
         article.replaceChildren(classPage);
     } else if (typeof rule.definition.description === "string") {
         article.append(element("p", { text: rule.definition.description }));

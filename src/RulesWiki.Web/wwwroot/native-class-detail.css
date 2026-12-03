@@ -748,3 +748,14 @@
     .native-class-preview-card dl > div { flex-wrap:wrap; gap:.2rem .5rem; }
     .native-class-preview-card dd { text-align:start; }
 }
+
+.native-class-overview-features { margin-block:1.25rem; }
+.native-class-overview-features h3 { font-size:1.08rem; margin-bottom:.65rem; }
+.native-class-overview-feature { display:grid; grid-template-columns:1.55rem minmax(0,1fr); gap:.65rem; padding:.65rem 0; border-top:1px solid var(--class-divider); }
+.native-class-overview-feature .native-class-choice-symbol { width:1.25rem; height:1.25rem; margin:.15rem 0 0; }
+.native-class-overview-feature a { font-weight:650; }
+.native-class-overview-feature p { font-size:.85rem; margin:.25rem 0 0; line-height:1.45; }
+.native-class-overview-feature[hidden],.native-class-overview-features[hidden],.native-class-table-scroll[hidden] { display:none !important; }
+.symbol-star { mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202l2.5%207.5L22%2012l-7.5%202.5L12%2022l-2.5-7.5L2%2012l7.5-2.5Z%22%2F%3E%3C%2Fsvg%3E"); }
+.symbol-heart { mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2013h4l2-4%203%207%203-5%202%202h6M12%205C7-1%200%204%203%2011c2%204%209%209%209%209s7-5%209-9c3-7-4-12-9-6Z%22%2F%3E%3C%2Fsvg%3E"); }
+.symbol-wand { mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m3%2021%2013-13%203%203L6%2024M18%202v4m-2-2h4M5%203v6M2%206h6%22%2F%3E%3C%2Fsvg%3E"); }

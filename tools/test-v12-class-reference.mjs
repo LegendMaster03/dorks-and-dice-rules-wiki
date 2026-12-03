@@ -72,7 +72,11 @@ async function fixtureOperation(name, args) {
         reads.push({ preview: id, inputs });
         const level = inputs.level ?? 2;
         return { contractVersion: 1, rulesetId, fingerprint, ruleId: id,
-            preview: id === expression(16).id || id === specialty(0).id ? {
+            preview: id === bardId ? {
+                title:"Shared resource fixture",description:"Core resource values",controls:[],facts:[],
+                tables:[{title:"Level-by-level resource reference",columns:["Bard level","Authored die"],
+                    rows:Array.from({length:20},(_,i)=>[String(i+1), "Returned die "+(i+1)])}]
+            } : id === expression(16).id || id === specialty(0).id ? {
                 title: "Core supplied calculated reference", description: "Hypothetical fixture only",
                 controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false },
                     { key: "batchFlavor", label: "Example selection", kind: "choice", value: inputs.batchFlavor ?? 1,
@@ -333,5 +337,21 @@ assert.doesNotMatch(mount.textContent, /Calculated reference unavailable/);
 await open(specialty(0).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
 assert.ok(mount.querySelector(".native-class-progression-chart"));
+const summaryIds = ["class-feature.bard.bardic-inspiration-level-1","class-feature.bard.restorative-expression","class-feature.bard.spellcasting"];
+summaryIds.forEach((id,i)=>{
+    records.get(bardId).definition.progression[i===1?1:0].featureGrants.push(id);
+    add({id,kind:"class-feature",parentClass:bardId,name:"Canonical overview feature "+i,definition:{description:"Current source description "+i}});
+});
+await open(bardId,true);
+await wait(() => mount.querySelectorAll(".native-class-overview-feature:not([hidden])").length===3);
+assert.match(mount.querySelector(".native-class-overview-features").textContent,/Current source description 2/);
+mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
+mount.querySelector('button[data-progression-view="artistic"]').click();
+await wait(()=> [...mount.querySelectorAll(".native-class-calculated-reference caption")].some(n=>n.textContent==="Artistic resources and advancement"));
+const mergedTable=mount.querySelector(".native-class-calculated-reference table");
+assert.deepEqual([...mergedTable.querySelectorAll("thead th")].map(n=>n.textContent),
+    ["Bard level","Authored die","Specialization progression","Technique selection opportunities"]);
+assert.equal([...mergedTable.querySelectorAll("tbody tr")][13].textContent,"14Returned die 14—Scheduled");
+assert.equal(mount.querySelector('[aria-label="Artistic advancement schedule"]').hidden,true);
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();
