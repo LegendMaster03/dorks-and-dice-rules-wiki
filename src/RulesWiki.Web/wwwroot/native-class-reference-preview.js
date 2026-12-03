@@ -3,6 +3,10 @@
 const text = value => typeof value === "string";
 const finite = value => typeof value === "number" && Number.isFinite(value);
 const key = /^[a-z][a-zA-Z0-9]{0,39}$/;
+const validFacts = facts => Array.isArray(facts) && facts.length <= 100 &&
+    facts.every(f => f && text(f.label) && text(f.value));
+const optionalList = (items, limit, validate) => items == null ||
+    (Array.isArray(items) && items.length <= limit && items.every(validate));
 function validPreview(value) {
     return value && text(value.title) && text(value.description) &&
         Array.isArray(value.controls) && value.controls.length <= 12 &&
@@ -12,8 +16,12 @@ function validPreview(value) {
             (c.kind === "boolean" ? typeof c.value === "boolean" :
                 c.kind === "number" && [c.value,c.min,c.max,c.step].every(finite) &&
                 c.min <= c.value && c.value <= c.max && c.step > 0)) &&
-        Array.isArray(value.facts) && value.facts.length <= 100 &&
-        value.facts.every(f => f && text(f.label) && text(f.value)) &&
+        validFacts(value.facts) &&
+        optionalList(value.groups, 20, g => g && text(g.title) &&
+            Array.isArray(g.cards) && g.cards.length <= 100 &&
+            g.cards.every(c => c && text(c.title) && (c.description == null || text(c.description)) && validFacts(c.facts))) &&
+        optionalList(value.meters, 20, m => m && text(m.label) && text(m.unit) &&
+            finite(m.value) && finite(m.maximum) && m.maximum > 0 && m.value >= 0 && m.value <= m.maximum) &&
         Array.isArray(value.tables) && value.tables.length <= 20 &&
         value.tables.every(t => t && text(t.title) && Array.isArray(t.columns) &&
             t.columns.length > 0 && t.columns.length <= 30 && t.columns.every(text) &&
@@ -108,7 +116,36 @@ export function renderClassReferencePreview(reader, ruleId) {
                 wrap.append(grid);
                 return wrap;
             });
-            content.replaceChildren(heading, description, controls, facts, ...tables);
+            const meters = (value.meters ?? []).map(m => {
+                const region = element("div", undefined, { class: "native-class-preview-meter" });
+                const label = element("div", undefined, { class: "native-class-preview-meter-label" });
+                label.append(element("span", m.label), element("strong", m.value + " / " + m.maximum + " " + m.unit));
+                const meter = element("meter", undefined, { min: 0, max: m.maximum, value: m.value, "aria-label": m.label });
+                region.append(label, meter);
+                return region;
+            });
+            const groups = (value.groups ?? []).map(group => {
+                const region = element("section", undefined, { class: "native-class-preview-group" });
+                region.append(element("h4", group.title));
+                if (!group.cards.length) region.append(element("p", "No entries are currently published."));
+                const grid = element("div", undefined, { class: "native-class-preview-card-grid" });
+                for (const card of group.cards) {
+                    const article = element("article", undefined, { class: "native-class-preview-card" });
+                    article.append(element("h5", card.title));
+                    if (card.description) article.append(element("p", card.description));
+                    const details = element("dl");
+                    for (const fact of card.facts) {
+                        const item = element("div");
+                        item.append(element("dt", fact.label), element("dd", fact.value));
+                        details.append(item);
+                    }
+                    article.append(details);
+                    grid.append(article);
+                }
+                region.append(grid);
+                return region;
+            });
+            content.replaceChildren(heading, description, controls, facts, ...meters, ...groups, ...tables);
             if (focusKey) [...controls.querySelectorAll("input")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
             status.textContent = "";
         } catch {

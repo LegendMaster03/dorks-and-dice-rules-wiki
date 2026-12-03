@@ -71,7 +71,10 @@ const api = installNativeReferenceApi({ async operation(name, args) {
                 title: "Core supplied calculated reference", description: "Hypothetical fixture only",
                 controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false }],
                 facts: [{ label: "Core supplied result", value: "Result from API for " + level }],
-                tables: [{ title: "Core supplied table", columns: ["Level", "Result"], rows: [[String(level), "Current authored output"]] }]
+                tables: [{ title: "Core supplied table", columns: ["Level", "Result"], rows: [[String(level), "Current authored output"]] }],
+                groups: [{ title: "Returned effects", cards: [{ title: "Returned effect " + level, description: "Current effect prose",
+                    facts: [{ label: "Returned magnitude", value: "Magnitude from API " + level }] }] }],
+                meters: [{ label: "Returned capacity", value: level, maximum: 20, unit: "units" }]
             } : null };
     }
     if (name === "getNativeRule") {
@@ -231,6 +234,10 @@ control.dispatchEvent(new Event("change", { bubbles: true }));
 await wait(() => preview.textContent.includes("Result from API for 9"));
 assert.ok(reads.some(read => read.preview === expression(16).id && read.inputs.level === 9));
 assert.match(preview.textContent, /Current authored output/);
+assert.match(preview.querySelector(".native-class-preview-card").textContent, /Magnitude from API 9/);
+assert.equal(preview.querySelector("meter").getAttribute("value"), "9");
+assert.equal(preview.querySelector("meter").getAttribute("max"), "20");
+assert.doesNotMatch(preview.textContent, /Magnitude from API 2/);
 fingerprint = "c".repeat(64);
 const staleControl = preview.querySelector('input[data-preview-input="level"]');
 staleControl.value = "10";
