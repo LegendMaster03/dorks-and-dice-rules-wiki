@@ -176,7 +176,7 @@ function relatedFeatureLinks(row, hrefForRule) {
 // records and must not be invented from names or table cells.
 // The selection-system record owns these schedules. A milestone is an
 // opportunity or scheduled progression occurrence, not proof of eligibility.
-function renderArtisticProgression({ id, classId, getRule, fingerprint }, rows, hrefForRule) {
+function renderArtisticProgression({ id, classId, getRule, fingerprint, onSchedule }, rows, hrefForRule) {
     const section = node("section", { className: "native-class-artistic-progression" },
         node("h4", { text: "Artistic progression" }));
     const content = node("div", {}, node("p", { text: "Loading artistic advancement rules…" }));
@@ -195,6 +195,7 @@ function renderArtisticProgression({ id, classId, getRule, fingerprint }, rows, 
             content.replaceChildren(node("p", { text: "No structured artistic advancement schedule is currently published." }));
             return;
         }
+        onSchedule?.(source, schedules);
         const levels = [...new Set([...rows.map(row => row.level), ...schedules.flatMap(([key]) => source[key])])]
             .sort((a,b) => a-b);
         const table = node("table", { className: "native-class-option-progression" },
@@ -282,7 +283,29 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     const sectionNode = section("native-class-progression", "Class advancement",
         node("p", { className: "native-class-help", text: "Follow a feature link to read its rules. Additional progression statistics remain available below." }));
     const controls = node("div", { className: "native-class-controls" });
-    const artistic = artisticSystem ? renderArtisticProgression(artisticSystem, rows, hrefForRule) : null;
+    const artisticQualifications = artisticSystem ? node("div", { className: "native-class-artistic-qualifications" }) : null;
+    const artistic = artisticSystem ? renderArtisticProgression({
+        ...artisticSystem,
+        onSchedule(source, schedules) {
+            // Selection occurrences are not ordinary grants. Mark each authored
+            // opportunity in its level row without fabricating a feature ID.
+            for (const [key, title] of schedules) for (const level of new Set(source[key])) {
+                const cell = levelRows.get(String(level))?.querySelector('[data-progression-column="featureGrants"]');
+                if (!cell) continue;
+                if (cell.textContent === "—") cell.textContent = "";
+                cell.append(node("a", {
+                    className: "native-class-scheduled-milestone",
+                    text: key === "techniqueSelectionLevels" ? "Artistic Technique selection opportunity" : title,
+                    attributes: { href: hrefForRule(artisticSystem.id), "data-artistic-milestone": key }
+                }));
+            }
+            artisticQualifications.replaceChildren(
+                node("strong", { text: "Artistic advancement conditions" }),
+                ...(typeof source.description === "string" ? ruleParagraphs(source.description, node) : []),
+                node("a", { text: "Full artistic advancement rules", attributes: { href: hrefForRule(artisticSystem.id) } }));
+            artisticSystem.onSchedule?.(source, schedules);
+        }
+    }, rows, hrefForRule) : null;
     if (splitViews) {
         const modes = [["class", "Class & features"],
             ...(artistic ? [["artistic", "Artistic progression"]] : []),
@@ -294,6 +317,7 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
             wrap.setAttribute("data-progression-view", mode);
             wrap.hidden = mode === "artistic";
             if (artistic) artistic.hidden = mode !== "artistic" && mode !== "all";
+            if (artisticQualifications) artisticQualifications.hidden = mode !== "class";
             for (const [value, button] of buttons) button.setAttribute("aria-pressed", String(value === mode));
             const visible = key => key === "level" || mode === "all" ||
                 (mode === "magic" ? isMagicColumn(key) : !isMagicColumn(key));
@@ -316,6 +340,7 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     }
     if (controls.children.length) sectionNode.append(controls);
     sectionNode.append(wrap);
+    if (artisticQualifications) sectionNode.append(artisticQualifications);
     if (artistic) sectionNode.append(artistic);
     if (!presentation) {
         const seriesFor = key => ({ name: expandedName(key),
@@ -623,7 +648,15 @@ export function renderNativeClass(rule, {
     });
     const features = renderFeatures(rows, inline, renderValue, hrefForRule, loadRule, firstLevel, registerLabel, presentation, lifecycle);
     const artisticSystem = loadRule && typeof definition.artisticExpressionRuleId === "string"
-        ? { id: definition.artisticExpressionRuleId, classId: rule.id, getRule: loadRule, fingerprint: catalogFingerprint } : null;
+        ? { id: definition.artisticExpressionRuleId, classId: rule.id, getRule: loadRule, fingerprint: catalogFingerprint,
+            onSchedule(source, schedules) {
+                const schedule = node("section", { className: "native-class-scheduled-features" },
+                    node("h4", { text: "Scheduled artistic advancement" }),
+                    ...schedules.map(([key, title]) => node("p", { text: title + ": " + source[key].join(", ") })),
+                    ...(typeof source.description === "string" ? ruleParagraphs(source.description, node) : []),
+                    node("a", { text: "Full artistic advancement rules", attributes: { href: hrefForRule(definition.artisticExpressionRuleId) } }));
+                features.sectionNode.append(schedule);
+            } } : null;
     const progression = renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation, artisticSystem);
     // A progression link must reveal its destination before the browser follows
     // the fragment. Otherwise the anchor sits inside two closed <details> and
@@ -669,24 +702,35 @@ export function renderNativeClass(rule, {
     const systemLabel = panel => classSystemLabel(panel.classWikiSystem);
     if (systems.length) {
         const cards = node("div", { className: "native-class-overview-cards" });
+        // Category-level explanatory copy describes the presentation hierarchy;
+        // all individual options and mechanics remain Core records.
+        const roles = {
+            patron: ["patron", "Your supernatural source, granting signature abilities and spell access."],
+            pact: ["pact", "The nature of your supernatural agreement and the abilities it provides."],
+            invocation: ["invocation", "Individual capabilities acquired through the terms of your Pact."],
+            "artistic-expression": ["art", "Your chosen artistic discipline determines your foundational artistic abilities, associated training, and Casting Method."],
+            specialization: ["specialization", "A subdivision of your Expression with a distinct progression and playstyle."],
+            technique: ["technique", "Elective traits that customize your capabilities without defining your progression path."]
+        };
+        const card = (title, question, category, href, action) => {
+            const [symbol, explanation] = roles[category] ?? ["reference", "Explore this class customization system."];
+            return node("article", { className: "native-class-overview-card" },
+                node("span", { className: "native-class-choice-symbol symbol-" + symbol, attributes: { "aria-hidden": "true" } }),
+                node("h3", { text: title }),
+                node("p", { className: "native-class-overview-question", text: question }),
+                node("p", { className: "native-class-overview-explanation", text: explanation }),
+                node("a", { className: "native-class-explore", text: action, attributes: { href } }));
+        };
         for (const panel of systems) {
-            const meta = panel.classWikiSystem;
-            cards.append(node("article", { className: "native-class-overview-card" },
-                node("h3", { text: systemLabel(panel) }),
-                node("p", { text: meta.description }),
-                node("a", { className: "native-class-explore", text: "Explore " + systemLabel(panel),
-                    attributes: { href: "#" + panel.getAttribute("id") } })));
+            const meta = panel.classWikiSystem, href = "#" + panel.getAttribute("id");
+            const title = ({ patron:"Patron", pact:"Pact", "artistic-expression":"Artistic Expression" })[meta.category] ?? systemLabel(panel);
+            cards.append(card(title, meta.description, meta.category, href,
+                meta.category === "artistic-expression" ? "Explore Expressions" : "Explore " + systemLabel(panel)));
             if (meta.category === "artistic-expression") {
-                cards.append(node("article", { className: "native-class-overview-card" },
-                    node("h3", { text: "Artistic Specializations" }),
-                    node("p", { text: "Which progression path do you follow within your Expression?" }),
-                    node("a", { className: "native-class-explore", text: "Explore within each Expression",
-                        attributes: { href: "#" + panel.getAttribute("id") } })));
-                cards.append(node("article", { className: "native-class-overview-card" },
-                    node("h3", { text: "Artistic Techniques" }),
-                    node("p", { text: "How do you customize your art through elective capabilities?" }),
-                    node("a", { className: "native-class-explore", text: "Explore within each Expression",
-                        attributes: { href: "#" + panel.getAttribute("id") } })));
+                cards.append(card("Artistic Specializations", "Which path do you follow?",
+                    "specialization", href, "Explore within each Expression"));
+                cards.append(card("Artistic Techniques", "How do you customize your art?",
+                    "technique", href, "Explore within each Expression"));
             }
         }
         overview.append(cards);

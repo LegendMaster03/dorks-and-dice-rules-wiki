@@ -1,7 +1,8 @@
-// Isolated authoritative-interface fixture: real API adapter, reader, dispatcher and DOM.
+// Browser transport, native API adapter, reader and DOM with a simulated HTTP upstream.
 // This does not run a Rules Core host or prove production publication/cache invalidation.
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import { RulesCoreApi } from "../src/RulesWiki.Web/wwwroot/api.js";
 import { installNativeReferenceApi } from "../src/RulesWiki.Web/wwwroot/rules-reference-api.js";
 import { createRulesetReader } from "../src/RulesWiki.Web/wwwroot/native-presentation.js";
 import { renderNativeDetail } from "../src/RulesWiki.Web/wwwroot/native-rule-detail.js";
@@ -32,7 +33,8 @@ const add = record => records.set(record.id, record);
 const ids = Array.from({length: 16}, (_, i) => expression(i).id);
 add({ id: bardId, kind: "class", name: "Bard", definition: {
     description: "Authored Bard", artisticExpressionRuleId: systemId,
-    spellcasting: { ability: "charisma" }, progression: [{ level: 1, featureGrants: [baseFeatureId] }]
+    spellcasting: { ability: "charisma" }, progression: Array.from({length:20}, (_, index) =>
+        ({ level: index+1, featureGrants: index === 0 ? [baseFeatureId] : [] }))
 }});
 add({ id: baseFeatureId, kind: "class-feature", name: "Canonical base feature", parentClass: bardId,
     description: "Base feature rules from the catalog." });
@@ -55,7 +57,7 @@ for (let i = 0; i < 105; i++) add(technique(i));
 add({ ...technique(106), parentExpression: expression(1).id });
 add({ ...expression(50), parentClass: "class.other" });
 const reads = [];
-const api = installNativeReferenceApi({ async operation(name, args) {
+async function fixtureOperation(name, args) {
     assert.equal(args[0], rulesetId);
     if (name === "searchNativeRules") {
         const { category, limit, offset } = args[1];
@@ -94,7 +96,19 @@ const api = installNativeReferenceApi({ async operation(name, args) {
             kind: record.kind, definition: record } };
     }
     throw new Error("Unexpected operation: " + name);
-}});
+}
+const api = installNativeReferenceApi(new RulesCoreApi({apiBaseUrl:"https://site.test/tool-host/rules-wiki/api"}));
+globalThis.fetch = async (url, config) => {
+    const path = new URL(url).pathname;
+    assert.match(path, /^\/tool-host\/rules-wiki\/api\/upstream\/_rules-wiki\/operations\/[a-zA-Z]+$/);
+    assert.equal(config.method, "POST");
+    assert.equal(config.credentials, "same-origin");
+    assert.equal(config.cache, "no-store");
+    assert.equal(config.headers.get("Content-Type"), "application/json");
+    const payload = await fixtureOperation(path.split("/").at(-1), JSON.parse(config.body).arguments);
+    return new Response(JSON.stringify(payload), {headers: {"Content-Type":"application/json"}});
+};
+assert.throws(() => api.operation("arbitraryWrite", []), /read-only/);
 async function wait(predicate) {
     for (let i = 0; i < 150; i++) {
         if (predicate()) return;
@@ -112,6 +126,13 @@ async function open(id, withPreview = false) {
 await open(bardId);
 await wait(() => mount.querySelectorAll(".native-class-choice-directory li").length === 16);
 assert.equal(mount.querySelector("#native-class-overview").hidden, false);
+assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-choice-symbol").length, 3);
+assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-overview-explanation").length, 3);
+assert.deepEqual([...mount.querySelectorAll(".native-class-overview-card h3")].map(n=>n.textContent),
+    ["Artistic Expression","Artistic Specializations","Artistic Techniques"]);
+assert.match(mount.querySelector(".native-class-overview-card").textContent,/associated training, and Casting Method/);
+assert.ok(mount.querySelector(".native-class-overview-card .symbol-specialization"));
+assert.ok(mount.querySelector(".native-class-overview-card .symbol-technique"));
 assert.equal(mount.querySelector("#native-class-customization").hidden, true);
 assert.equal(reads.some(read => read.detail === baseFeatureId), false, "Feature reads remain deferred on overview");
 mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
@@ -200,10 +221,13 @@ assert.equal(mount.querySelector(".native-class-option-progression"), null);
 
 // Publish an isolated next snapshot through the same interface, with no renderer change.
 fingerprint = "b".repeat(64);
-add({ ...expression(16), features: [{ level: 11, name: "Revised ordinary feature", description: "Reclassified in the new snapshot." }] });
+add({ ...expression(16), actionPresentations: [{id:"test-action",kind:"activity",name:"Example activity",actionType:"bonus",
+    description:"Player-facing prose.",limitedUse:true,unresolvedReason:"Internal automation detail."}],
+    features: [{ level: 11, name: "Revised ordinary feature", description: "Reclassified in the new snapshot." }] });
 records.get(systemId).expressionIds = [...ids.slice(1), expression(16).id];
 records.get(systemId).techniqueSelectionLevels = [10,14,18];
 records.get(systemId).specializationProgressionLevels = [3,6];
+records.get(systemId).description = "Selection opportunities require eligibility; exhausted milestones grant nothing.";
 records.get(specialty(0).id).progression = [{ bardLevel: 7, description: "Revised specialty advancement", featureIds: [specialtyFeatureId] }];
 records.get(specialtyFeatureId).minimumBardLevel = 7;
 records.get(specialtyFeatureId).name = "Renamed feature from Core";
@@ -225,9 +249,18 @@ mount.querySelector('button[data-progression-view="artistic"]').click();
 assert.equal(mount.querySelector(".native-class-artistic-progression").hidden, false);
 assert.equal(mount.querySelector('[data-artistic-schedule="techniqueSelectionLevels"][data-level="10"]').textContent, "Scheduled");
 assert.equal(mount.querySelector('[data-artistic-schedule="specializationProgressionLevels"][data-level="6"]').textContent, "Scheduled");
+mount.querySelector('button[data-progression-view="all"]').click();
+for (const level of [10,14,18]) assert.ok(mount.querySelector('.native-class-table tr[data-class-level="'+level+'"] [data-artistic-milestone="techniqueSelectionLevels"]'));
+for (const level of [3,6]) assert.ok(mount.querySelector('.native-class-table tr[data-class-level="'+level+'"] [data-artistic-milestone="specializationProgressionLevels"]'));
+assert.match(mount.querySelector(".native-class-scheduled-features").textContent, /10, 14, 18/);
+assert.match(mount.querySelector(".native-class-scheduled-features").textContent, /exhausted milestones grant nothing/);
 await open(expression(16).id);
 assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [11]);
 assert.match(mount.textContent, /Reclassified in the new snapshot/);
+const activity = [...mount.querySelectorAll(".native-class-option-feature")].find(n=>n.textContent.includes("Example activity"));
+assert.match(activity.querySelector(".native-class-activity-action").textContent,/Bonus/);
+assert.match(activity.querySelector("details").textContent,/Internal automation detail/);
+assert.equal(activity.querySelector("details").open,false);
 assert.doesNotMatch(mount.textContent, /Ordinary improvement/);
 await wait(() => mount.querySelector('[data-option-id="artistic-technique.test.new"]'));
 row = mount.querySelector('[data-option-id="artistic-technique.test.new"]');
@@ -289,6 +322,11 @@ await wait(() => preview.textContent.includes("Calculated reference unavailable"
 assert.doesNotMatch(preview.textContent, /Result from API for 9/);
 await open(expression(16).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
+await open(expression(1).id, true);
+await wait(() => reads.some(read => read.preview === expression(1).id));
+await wait(() => mount.querySelector(".native-class-calculated-reference")?.getAttribute("aria-busy") === null);
+assert.equal(mount.querySelector(".native-class-calculated-reference").hidden, true, "Unsupported preview is not an error");
+assert.doesNotMatch(mount.textContent, /Calculated reference unavailable/);
 await open(specialty(0).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
 assert.ok(mount.querySelector(".native-class-progression-chart"));

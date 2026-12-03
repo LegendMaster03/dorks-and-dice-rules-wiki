@@ -285,7 +285,8 @@ function selectionCard(option, { node, hrefForRule, category }) {
             (category === "pact" ? PACT_ICONS[option.id] ?? "reference" :
                 category === "artistic-expression" ? "art" : "reference"), attributes: { "aria-hidden": "true" } }),
         node("h4", { text: option.name || displayOptionId(option.id) }),
-        ...(option.description ? [node("p", { text: option.description })] : []),
+        ...(option.description ? [node("p", { className: "native-class-directory-excerpt",
+            text: option.description })] : []),
         ...(Number.isInteger(option.minimumLevel) ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
         ...(option.selectable === false ? [node("span", { className: "native-class-option-meta", text: "Not selectable" })] : []),
         node("a", { className: "native-class-rule-link", text: `View ${option.name || displayOptionId(option.id)}`,
