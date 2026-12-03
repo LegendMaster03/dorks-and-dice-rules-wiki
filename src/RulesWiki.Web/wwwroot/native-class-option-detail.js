@@ -4,6 +4,24 @@ const STYLE_ID = "rules-wiki-native-class-styles";
 const titleCase = value => String(value).replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/[-_]/g, " ").replace(/\b\w/g, char => char.toUpperCase());
 const referenceName = id => titleCase(String(id).split(".").at(-1));
+const actionLabels = {
+    action:"Action", bonus:"Minor action", reaction:"Reaction", other:"Other activity",
+    free:"Free action", movement:"Movement"
+};
+function presentPrerequisite(value, {node,renderValue,hrefForRule,getRule,fingerprint}) {
+    if (!value || value.kind !== "competency-level" || typeof value.id !== "string" ||
+        !nativeId.test(value.id) || !validLevel(value.minimumLevel)) return renderValue(value);
+    const name = node(hrefForRule ? "a" : "span", {
+        text:referenceName(value.id),
+        attributes:hrefForRule ? {href:hrefForRule(value.id)} : {}
+    });
+    const line = node("p",{},name," Competency "+value.minimumLevel);
+    if(getRule) Promise.resolve().then(()=>getRule(value.id)).then(envelope=>{
+        if(envelope?.rule?.id===value.id && (!fingerprint||envelope.fingerprint===fingerprint) &&
+            typeof envelope.rule.name==="string") name.textContent=envelope.rule.name;
+    }).catch(()=>{});
+    return line;
+}
 
 export function ruleParagraphs(text, node, className) {
     return String(text).split(/\n\s*\n/).filter(part => part.trim())
@@ -192,7 +210,9 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     if (definition.prerequisite !== undefined) {
         handled.add("prerequisite");
         root.append(node("section", { className: "native-class-option-rules" },
-            node(sectionHeading, { text: "Prerequisites" }), renderValue(definition.prerequisite)));
+            node(sectionHeading, { text: "Prerequisites" }), presentPrerequisite(definition.prerequisite,
+                {node,renderValue,hrefForRule,getRule,fingerprint}))); 
+        handled.delete("prerequisite");
     }
     let activities = null;
     if (Array.isArray(definition.actionPresentations)) {
@@ -203,13 +223,13 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
                 node(featureHeading, { text: activity.name ?? activity.id }),
                 ...(typeof activity.description === "string" ? ruleParagraphs(activity.description, node) : []),
                 ...(typeof activity.actionType === "string" ? [node("p", { className: "native-class-activity-action",
-                    text: "Action: " + titleCase(activity.actionType) })] : []),
+                    text: Object.hasOwn(actionLabels,activity.actionType) ? actionLabels[activity.actionType] : titleCase(activity.actionType) })] : []),
                 ...(["cost", "duration", "range", "limits", "requirements", "resourceCost"].filter(key => activity[key] !== undefined)
                     .map(key => node("div", { className: "native-class-activity-property" },
                         node("strong", { text: titleCase(key) }), renderValue(activity[key])))),
                 node("details", { className: "native-class-technical-details" },
                     node("summary", { text: "Activity source and automation details" }),
-                    renderValue(Object.fromEntries(Object.entries(activity).filter(([key]) => !["name", "description", "actionType",
+                    renderValue(Object.fromEntries(Object.entries(activity).filter(([key]) => !["name", "description",
                         "cost", "duration", "range", "limits", "requirements", "resourceCost"].includes(key))))))));
         if (kind !== "artistic-specialization") root.append(activities);
     }

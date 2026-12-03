@@ -414,21 +414,22 @@ function renderOptionList(options, systemName, dependencies) {
     if (pactIds.length) {
         pactFilter = node("select", { attributes: { "aria-label": `Filter ${systemName} by required Pact` } },
             node("option", { text: "All Pact requirements", attributes: { value: "" } }),
-            node("option", { text: "No listed Pact prerequisite", attributes: { value: "none" } }),
+            node("option", { text: "Generic only (no Pact prerequisite)", attributes: { value: "none" } }),
             ...pactIds.map(id => node("option", {
-                text: `Requires ${displayOptionId(id)}`, attributes: { value: id }
+                text: `Selected Pact: ${displayOptionId(id)}`, attributes: { value: id }
             })));
         controls.append(node("label", { className: "native-class-filter-field" },
-            node("span", { text: "Pact prerequisite" }), pactFilter));
+            node("span", { text: "Pact scope" }), pactFilter));
     }
     let pactMode = null;
+    let pactModeHelp = null;
     if (pactFilter) {
         pactMode = node("select", { attributes: { "aria-label": "Pact prerequisite matching mode" } },
             node("option", { text: "Pact-specific only", attributes: { value: "only" } }),
-            node("option", { text: "Pact-specific and generic", attributes: { value: "eligible" } }),
-            node("option", { text: "Generic only", attributes: { value: "generic" } }));
+            node("option", { text: "Selected Pact plus generic", attributes: { value: "eligible" } }));
+        pactModeHelp = node("small", { className:"native-class-filter-scope-help" });
         controls.append(node("label", { className: "native-class-filter-field" },
-            node("span", { text: "Pact availability" }), pactMode));
+            node("span", { text: "Selected Pact matching" }), pactMode, pactModeHelp));
     }
     let repeatFilter = null;
     if (options.some(option => typeof option.repeatable === "boolean")) {
@@ -455,7 +456,12 @@ function renderOptionList(options, systemName, dependencies) {
         const pact = pactFilter?.value || "";
         const repeat = repeatFilter?.value || "";
         const filtersActive = Boolean(query || level !== null || pact || repeat);
-        if (pactMode) pactMode.disabled = !pact || pact === "none";
+        if (pactMode) {
+            pactMode.disabled = !pact || pact === "none";
+            if (pactMode.disabled || !["only","eligible"].includes(pactMode.value)) pactMode.value = "only";
+            pactModeHelp.textContent = pactMode.disabled ? "Select a specific Pact to include its options with or without generic options." :
+                "Only options for this Pact, with generic options included if selected.";
+        }
         const matching = options.map((option, index) => {
             const matchesName = !query || option.id.toLowerCase().includes(query)
                 || (option.name || displayOptionId(option.id)).toLowerCase().includes(query)
@@ -463,7 +469,7 @@ function renderOptionList(options, systemName, dependencies) {
             const matchesLevel = level === null || !Number.isInteger(option.minimumLevel)
                 || option.minimumLevel <= level;
             const mode = pactMode?.value || "only";
-            const matchesPact = !pact || (pact === "none" || mode === "generic" ? option.requiredPact === null
+            const matchesPact = !pact || (pact === "none" ? option.requiredPact === null
                 : option.requiredPact === pact || (mode === "eligible" && option.requiredPact === null));
             const matchesRepeat = !repeat || option.repeatable === (repeat === "yes");
             return matchesName && matchesLevel && matchesPact && matchesRepeat;

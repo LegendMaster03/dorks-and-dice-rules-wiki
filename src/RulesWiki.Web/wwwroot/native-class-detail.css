@@ -814,3 +814,9 @@
         max-height:calc(var(--native-class-reader-height, 100dvh) - var(--native-class-view-ribbon-height, 3.1rem) - 1rem);
     }
 }
+
+.native-class-preview-control-help,.native-class-filter-scope-help { grid-column:1/-1; color:var(--bs-secondary-color); font-size:.78rem; line-height:1.4; }
+.native-class-calculated-reference[aria-busy=true] [data-preview-input]:disabled { opacity:.7; }
+.native-class-calculated-reference [role=status]:not(:empty) { padding:.4rem .55rem; background:var(--bs-tertiary-bg); border-radius:.3rem; }
+
+.native-class-preview-control-pending { grid-column:1/-1; font-size:.78rem; font-weight:600; color:var(--bs-secondary-color); }
