@@ -3,6 +3,7 @@ import { renderClassReferencePreview } from "./native-class-reference-preview.js
 import { wrapClassOptionNavigation } from "./native-class-option-navigation.js";
 import { renderNestedClassOptions } from "./native-class-customization.js";
 import { renderNativeClass } from "./native-class-detail.js";
+import { bindNativeClassStickyInset } from "./native-class-navigation.js";
 import { renderNativeMonster } from "./native-monster-detail.js";
 import { renderConditionDefinition } from "./condition-detail.js";
 import { browserHref } from "./rules-browser-routing.js";
@@ -85,6 +86,7 @@ export function renderNativeDetail(container, detail, onBack, app = null, option
     // Only a committed first-party view can update the legacy unqualified history.
     // Foreign history will use the qualified keys in the catalog workstream.
     const finish = mounted => {
+        if (mounted && lifecycle.isCurrent()) bindNativeClassStickyInset(container, lifecycle.signal);
         if (mounted && lifecycle.isCurrent() && app) {
             if (app.rememberNativeReference) app.rememberNativeReference(context, detail.rule);
             else if (context.rulesetId === DEFAULT_RULESET_ID) rememberRule(detail.rule);

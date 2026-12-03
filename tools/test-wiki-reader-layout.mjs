@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { renderClassReferencePreview } from "../src/RulesWiki.Web/wwwroot/native-class-reference-preview.js";
+import { bindNativeClassStickyInset } from "../src/RulesWiki.Web/wwwroot/native-class-navigation.js";
 
 const candidates = process.env.CHROME_BIN ? [process.env.CHROME_BIN] :
     ["google-chrome", "chromium", "chromium-browser"];
@@ -110,6 +111,33 @@ try {
             }
         }
     }
+    // Reproduce the actual shared scrollport with the version ribbon and
+    // both class and standalone-option subwiki layouts. Test two ribbon
+    // heights and verify the sidebar actually sticks below the ribbon.
+    if (rect(detail).width > 810) {
+        const bind = ${bindNativeClassStickyInset.toString()};
+        for (const type of ["class","option"]) {
+            for (const height of [43,78]) {
+                detail.innerHTML = '<div class="rules-core-version-tabs" style="min-height:'+height+'px">View · Dorks &amp; Dice</div>'+
+                    '<div class="rules-core-library-detail-body"><div class="native-class-reference '+(type==="option"?"native-class-option-workspace":"")+'">'+
+                    '<div class="native-class-subwiki-layout"><nav class="native-class-navigation"><strong>Warlock</strong><a href="#pacts">Pacts</a></nav>'+
+                    '<div class="native-class-subwiki-page" style="height:1800px">Rules content</div></div></div></div>';
+                const controller=new AbortController();
+                bind(detail,controller.signal);
+                const sidebar=detail.querySelector(".native-class-navigation");
+                const ribbon=detail.querySelector(".rules-core-version-tabs");
+                detail.scrollTop=0;
+                check(getComputedStyle(sidebar).position==="sticky","Wide class navigation is sticky");
+                check(rect(sidebar).top>=rect(ribbon).bottom,"Initial navigation clears ribbon");
+                detail.scrollTop=350;
+                check(detail.scrollTop>300,"Reader actually scrolled");
+                near(rect(sidebar).top,rect(ribbon).bottom+8,"Sticky "+type+" sidebar stops below "+height+"px ribbon");
+                check(rect(sidebar).bottom<=rect(detail).bottom+2,"Sticky sidebar stays in reader");
+                controller.abort();
+            }
+        }
+        detail.scrollTop=0;
+    }
     detail.innerHTML = ${JSON.stringify(previewMarkup)};
     const reference = detail.querySelector(".native-class-reference");
     const assertFits = (element, label) => check(element.scrollWidth <= element.clientWidth + 2,
@@ -137,7 +165,7 @@ const temp = mkdtempSync(join(tmpdir(), "wiki-reader-layout-"));
 try {
     const file = join(temp, "layout.html");
     writeFileSync(file, fixture);
-    for (const size of ["1360,900", "768,900", "500,900"]) {
+    for (const size of ["1600,900", "1360,900", "768,900", "500,900"]) {
         const result = spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-dev-shm-usage",
             "--disable-gpu", "--no-first-run", "--no-default-browser-check",
             "--user-data-dir=" + join(temp, "profile-" + size), "--window-size=" + size,

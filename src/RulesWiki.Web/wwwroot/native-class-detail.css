@@ -616,7 +616,12 @@
 @container (min-width: 780px) {
     .native-class-subwiki-layout { grid-template-columns: minmax(9.5rem, 12rem) minmax(0, 1fr); gap: 1.3rem; }
     .native-class-subwiki-layout .native-class-navigation {
-        position: sticky; top: .5rem; flex-direction: column; align-items: stretch; gap: .25rem;
+        position: sticky;
+        top: calc(var(--native-class-view-ribbon-height, 0px) + .5rem);
+        max-height: calc(var(--native-class-reader-height, 100dvh) - var(--native-class-view-ribbon-height, 0px) - 1rem);
+        overflow-y: auto;
+        z-index: 2;
+        flex-direction: column; align-items: stretch; gap: .25rem;
     }
     .native-class-subwiki-layout .native-class-navigation a { display: block; min-height: auto; }
     .native-class-subwiki-layout .wiki-mobile-section-select { display: none; }
@@ -795,4 +800,17 @@
     .native-class-portion-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .native-class-preview-size-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .native-class-feature-index-row { grid-template-columns:1fr; gap:.25rem; }
+}
+
+/* Hosted class readers have a sticky View ribbon above their own sidebar.
+   The measurement is inherited from the mounted detail body; the fallback
+   covers the first layout before a measurement is available. */
+.wiki-experience .rules-core-library-detail-body .native-class-subwiki-layout .native-class-navigation {
+    z-index:2;
+}
+@container (min-width:780px) {
+    .rules-core-library-detail-body .native-class-subwiki-layout .native-class-navigation {
+        top:calc(var(--native-class-view-ribbon-height, 3.1rem) + .5rem);
+        max-height:calc(var(--native-class-reader-height, 100dvh) - var(--native-class-view-ribbon-height, 3.1rem) - 1rem);
+    }
 }
