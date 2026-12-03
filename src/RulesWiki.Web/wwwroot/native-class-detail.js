@@ -705,12 +705,12 @@ export function renderNativeClass(rule, {
         // Category-level explanatory copy describes the presentation hierarchy;
         // all individual options and mechanics remain Core records.
         const roles = {
-            patron: ["patron", "The source and identity of your Warlock power."],
-            pact: ["pact", "The form in which your agreement manifests."],
-            invocation: ["invocation", "Additional terms that customize your abilities."],
-            "artistic-expression": ["art", "The foundational way in which your Bard creates magic."],
-            specialization: ["specialization", "A progression path within the selected Artistic Expression."],
-            technique: ["technique", "Elective capabilities that customize your Artistic Expression."]
+            patron: ["patron", "Your supernatural source, granting signature abilities and spell access."],
+            pact: ["pact", "The nature of your supernatural agreement and the abilities it provides."],
+            invocation: ["invocation", "Individual capabilities acquired through the terms of your Pact."],
+            "artistic-expression": ["art", "Your chosen artistic discipline determines your foundational artistic abilities, associated training, and Casting Method."],
+            specialization: ["specialization", "A subdivision of your Expression with a distinct progression and playstyle."],
+            technique: ["technique", "Elective traits that customize your capabilities without defining your progression path."]
         };
         const card = (title, question, category, href, action) => {
             const [symbol, explanation] = roles[category] ?? ["reference", "Explore this class customization system."];
@@ -723,11 +723,13 @@ export function renderNativeClass(rule, {
         };
         for (const panel of systems) {
             const meta = panel.classWikiSystem, href = "#" + panel.getAttribute("id");
-            cards.append(card(systemLabel(panel), meta.description, meta.category, href, "Explore " + systemLabel(panel)));
+            const title = ({ patron:"Patron", pact:"Pact", "artistic-expression":"Artistic Expression" })[meta.category] ?? systemLabel(panel);
+            cards.append(card(title, meta.description, meta.category, href,
+                meta.category === "artistic-expression" ? "Explore Expressions" : "Explore " + systemLabel(panel)));
             if (meta.category === "artistic-expression") {
-                cards.append(card("Artistic Specializations", "Which progression path do you follow within your Expression?",
+                cards.append(card("Artistic Specializations", "Which path do you follow?",
                     "specialization", href, "Explore within each Expression"));
-                cards.append(card("Artistic Techniques", "How do you customize your art through elective capabilities?",
+                cards.append(card("Artistic Techniques", "How do you customize your art?",
                     "technique", href, "Explore within each Expression"));
             }
         }

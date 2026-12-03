@@ -128,6 +128,11 @@ await wait(() => mount.querySelectorAll(".native-class-choice-directory li").len
 assert.equal(mount.querySelector("#native-class-overview").hidden, false);
 assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-choice-symbol").length, 3);
 assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-overview-explanation").length, 3);
+assert.deepEqual([...mount.querySelectorAll(".native-class-overview-card h3")].map(n=>n.textContent),
+    ["Artistic Expression","Artistic Specializations","Artistic Techniques"]);
+assert.match(mount.querySelector(".native-class-overview-card").textContent,/associated training, and Casting Method/);
+assert.ok(mount.querySelector(".native-class-overview-card .symbol-specialization"));
+assert.ok(mount.querySelector(".native-class-overview-card .symbol-technique"));
 assert.equal(mount.querySelector("#native-class-customization").hidden, true);
 assert.equal(reads.some(read => read.detail === baseFeatureId), false, "Feature reads remain deferred on overview");
 mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
