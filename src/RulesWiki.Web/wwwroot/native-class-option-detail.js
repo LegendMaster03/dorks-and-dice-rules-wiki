@@ -166,7 +166,7 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     const loaded = normalizeClassOption(rule);
     const { definition: definition, kind } = loaded;
     const root = node("div", { className: "native-class-option-reference" });
-    const handled = new Set(["id", "name", "kind", "definition", "description"]);
+    const handled = new Set(["id", "name", "kind", "definition", "description", "referenceSummary"]);
     const sectionHeading = embedded ? "h5" : "h3";
     const featureHeading = embedded ? "h6" : "h4";
     if (!embedded) {
@@ -241,7 +241,8 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
         handled.add("actionPresentations");
         activities = node("section", { className: "native-class-option-rules" },
             node(sectionHeading, { text: "Activities and effects" }),
-            ...definition.actionPresentations.map(activity => node("section", { className: "native-class-option-feature" },
+            ...definition.actionPresentations.map(activity => node("section", { className: "native-class-option-feature",
+                attributes: typeof activity.id === "string" ? {"data-reference-activity":activity.id} : {} },
                 node(featureHeading, { text: activity.name ?? activity.id }),
                 ...(typeof activity.description === "string" ? ruleParagraphs(activity.description, node) : []),
                 ...(typeof activity.actionType === "string" ? [node("p", { className: "native-class-activity-action",
@@ -253,6 +254,7 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
                     node("summary", { text: "Activity source and automation details" }),
                     renderValue(Object.fromEntries(Object.entries(activity).filter(([key]) => !["name", "description",
                         "cost", "duration", "range", "limits", "requirements", "resourceCost"].includes(key))))))));
+        if (preview) preview.referenceActivities = [...activities.children].filter(item => item.hasAttribute?.("data-reference-activity"));
         if (kind !== "artistic-specialization") root.append(activities);
     }
     for (const [key, value] of Object.entries(definition)) {

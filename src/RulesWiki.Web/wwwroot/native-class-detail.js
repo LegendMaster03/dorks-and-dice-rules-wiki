@@ -785,18 +785,19 @@ export function renderNativeClass(rule, {
                 node("h3", { text: title }),
                 node("p", { className: "native-class-overview-question", text: question }),
                 node("p", { className: "native-class-overview-explanation", text: explanation }),
-                node("a", { className: "native-class-explore", text: action, attributes: { href } }));
+                action ? node("a", { className: "native-class-explore", text: action, attributes: { href } }) :
+                    node("p", { className: "native-class-explore-note", text: "Found within each Artistic Expression." }));
         };
         for (const panel of systems) {
             const meta = panel.classWikiSystem, href = "#" + panel.getAttribute("id");
             const title = ({ patron:"Patron", pact:"Pact", "artistic-expression":"Artistic Expression" })[meta.category] ?? systemLabel(panel);
             cards.append(card(title, meta.description, meta.category, href,
-                meta.category === "artistic-expression" ? "Explore Expressions" : "Explore " + systemLabel(panel)));
+                meta.category === "artistic-expression" ? "Explore Expressions, Specializations and Techniques" : "Explore " + systemLabel(panel)));
             if (meta.category === "artistic-expression") {
                 cards.append(card("Artistic Specializations", "Which path do you follow?",
-                    "specialization", href, "Explore within each Expression"));
+                    "specialization", href, null));
                 cards.append(card("Artistic Techniques", "How do you customize your art?",
-                    "technique", href, "Explore within each Expression"));
+                    "technique", href, null));
             }
         }
         overview.append(cards);

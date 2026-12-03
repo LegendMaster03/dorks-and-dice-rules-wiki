@@ -257,7 +257,8 @@ export async function discoverOwnedOptions(category, classId, {
                     repeatable: loaded.definition.repeatable ?? null,
                     selectable: loaded.definition.selectable ?? null,
                     rulesStatus: loaded.definition.rulesStatus ?? null,
-                    description: loaded.definition.description ?? null } : null;
+                    description: loaded.definition.description ?? null,
+                    referenceSummary: typeof loaded.definition.referenceSummary === "string" ? loaded.definition.referenceSummary : null } : null;
         }));
         owned.push(...resolved.filter(Boolean));
     }
@@ -277,12 +278,19 @@ const mountedRead = element => {
 
 // Directory and detail headings share the same optional presentation mapping.
 function selectionCard(option, { node, hrefForRule, category }) {
+    const summary = typeof option.referenceSummary === "string" && option.referenceSummary.trim()
+        ? option.referenceSummary.trim() : null;
+    // Older catalogs lack editorial summaries. Prefer a complete authored
+    // sentence over CSS clipping in Pact directories; never invent prose.
+    const firstSentence = typeof option.description === "string" ?
+        option.description.match(/^.*?[.!?](?=\s|$)/s)?.[0] : null;
+    const description = summary ?? (category === "pact" ? firstSentence : option.description);
     return node("article", { className: "native-class-option-overview" },
         node("span", { className: "native-class-choice-symbol symbol-" +
             classOptionSymbol(option.id), attributes: { "aria-hidden": "true" } }),
         node("h4", { text: option.name || displayOptionId(option.id) }),
-        ...(option.description ? [node("p", { className: "native-class-directory-excerpt",
-            text: option.description })] : []),
+        ...(description ? [node("p", { className: category === "pact" || summary ?
+            "native-class-directory-summary" : "native-class-directory-excerpt", text: description })] : []),
         ...(Number.isInteger(option.minimumLevel) ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
         ...(option.selectable === false ? [node("span", { className: "native-class-option-meta", text: "Not selectable" })] : []),
         node("a", { className: "native-class-rule-link", text: `View ${option.name || displayOptionId(option.id)}`,
@@ -298,8 +306,8 @@ function renderOption(option, dependencies) {
     const name = option.name || displayOptionId(id);
     const row = node("li", { className: "native-class-customization-option", attributes: { "data-option-id": id } });
     if (card) row.append(card);
-    const displayName = node("summary", {}, node("strong", { text: compact ? "Quick rules" : name }),
-        ...(option.minimumLevel !== null && option.minimumLevel !== undefined
+    const displayName = node("summary", {}, node("strong", { text: compact ? "Quick rules: " + name : name }),
+        ...(!compact && option.minimumLevel !== null && option.minimumLevel !== undefined
             ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
         ...(option.requiredPact ? [node("span", { className: "native-class-option-meta",
             text: `Requires ${displayOptionId(option.requiredPact)}` })] : []));

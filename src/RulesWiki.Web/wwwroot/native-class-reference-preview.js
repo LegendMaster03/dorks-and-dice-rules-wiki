@@ -18,6 +18,7 @@ const optionalList = (items, limit, validate) => items == null ||
     (Array.isArray(items) && items.length <= limit && items.every(validate));
 function validPreview(value) {
     return value && text(value.title) && text(value.description) &&
+        (value.availabilityMessage == null || text(value.availabilityMessage)) &&
         Array.isArray(value.controls) && value.controls.length <= 16 &&
         new Set(value.controls.map(c => c?.key)).size === value.controls.length &&
         value.controls.every(c => c && key.test(c.key) && text(c.label) &&
@@ -32,7 +33,7 @@ function validPreview(value) {
         validFacts(value.facts) &&
         optionalList(value.groups, 20, g => g && text(g.title) &&
             Array.isArray(g.cards) && g.cards.length <= 100 &&
-            g.cards.every(c => c && text(c.title) && (c.description == null || text(c.description)) && validFacts(c.facts))) &&
+            g.cards.every(c => c && text(c.title) && (c.description == null || text(c.description)) && (c.activityId == null || text(c.activityId)) && validFacts(c.facts))) &&
         optionalList(value.meters, 20, m => m && text(m.label) && text(m.unit) &&
             finite(m.value) && finite(m.maximum) && m.maximum > 0 && m.value >= 0 && m.value <= m.maximum) &&
         optionalList(value.sizeComparisons, 20, g => g && text(g.title) &&
@@ -44,7 +45,7 @@ function validPreview(value) {
             Array.isArray(chart.series) && chart.series.length <= 12 && chart.series.every(s => s && text(s.name) &&
                 Array.isArray(s.points) && s.points.length <= 200 && s.points.every(p => p && finite(p.x) && finite(p.y) && p.y >= 0))) &&
         Array.isArray(value.tables) && value.tables.length <= 20 &&
-        value.tables.every(t => t && text(t.title) && Array.isArray(t.columns) &&
+        value.tables.every(t => t && text(t.title) && (t.detailOnly == null || typeof t.detailOnly === "boolean") && Array.isArray(t.columns) &&
             t.columns.length > 0 && t.columns.length <= 30 && t.columns.every(text) &&
             Array.isArray(t.rows) && t.rows.length <= 200 &&
             t.rows.every(row => Array.isArray(row) && row.length === t.columns.length && row.every(text)));
@@ -70,6 +71,9 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
         const originatingFocus = document.activeElement;
         const focusKey = content.contains(originatingFocus) ? originatingFocus.getAttribute("data-preview-input") : null;
         status.textContent = "Recalculating current Core reference…";
+        // The standalone authored activities are the fallback whenever
+        // the computed presentation is pending or unavailable.
+        for (const activity of section.referenceActivities ?? []) activity.hidden = false;
         for (const input of content.querySelectorAll("[data-preview-input]")) {
             // The old availability state is no longer current. Prevent
             // dependent selections until the new authoritative response.
@@ -192,6 +196,7 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             const disclosures = [...groupedControls.values()].map(group => group.disclosure);
             const facts = element("dl", undefined, { class: "native-class-preview-facts" });
             for (const fact of value.facts) {
+                if (value.availabilityMessage && (fact.label === "Availability" || fact.value === "Not yet available")) continue;
                 const item = element("div");
                 item.append(element("dt", fact.label), element("dd", fact.label === "Geometry result" ? displayOutcome(fact.value) : fact.value,
                     fact.label === "Geometry result" ? {"data-source-value":fact.value} : {}));
@@ -215,6 +220,12 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                 }
                 grid.append(element("caption", table.title), head, body);
                 wrap.append(grid);
+                if (table.detailOnly) {
+                    const disclosure = element("details",undefined,{class:"native-class-reference-table-detail","data-preview-table":table.title});
+                    disclosure.open = [...content.querySelectorAll("[data-preview-table]")].find(old=>old.getAttribute("data-preview-table")===table.title)?.open ?? false;
+                    disclosure.append(element("summary","Exact data: "+table.title),wrap);
+                    return disclosure;
+                }
                 return wrap;
             });
             const meters = (value.meters ?? []).map(m => {
@@ -225,6 +236,11 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                 region.append(label, meter);
                 return region;
             });
+            const combinedActivities = new Set();
+            const activities = section.referenceActivities ?? [];
+            const activityCounts = new Map();
+            for(const card of (value.groups ?? []).flatMap(g=>g.cards)) if(card.activityId)
+                activityCounts.set(card.activityId,(activityCounts.get(card.activityId)??0)+1);
             const groups = (value.groups ?? []).map(group => {
                 const region = element("section", undefined, { class: "native-class-preview-group" });
                 region.append(element("h4", group.title));
@@ -233,7 +249,16 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                 for (const card of group.cards) {
                     const article = element("article", undefined, { class: "native-class-preview-card" });
                     article.append(element("h5", card.title));
-                    if (card.description) article.append(element("p", card.description));
+                    const matches = card.activityId && activityCounts.get(card.activityId)===1 ?
+                        activities.filter(activity=>activity.getAttribute("data-reference-activity")===card.activityId) : [];
+                    if (matches.length===1 && !value.availabilityMessage) {
+                        // Use the authored activity's presentation once, beside
+                        // the authoritative calculated facts. Keep the original
+                        // available for failed/unsupported preview reads.
+                        const activity=matches[0];
+                        combinedActivities.add(activity);
+                        for(const child of [...activity.children].slice(1)) article.append(child.cloneNode(true));
+                    } else if (card.description) article.append(element("p", card.description));
                     const details = element("dl");
                     for (const fact of card.facts) {
                         const item = element("div");
@@ -289,11 +314,23 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             }
             results.append(facts, ...meters, ...sizes, ...groups.filter(g=>g!==batch), ...(tablesFirst ? [...tables, ...charts] : [...charts, ...tables]));
             if(outcomeDetails) results.append(outcomeDetails);
+            let shownResults=results;
+            let shownDescription=description;
+            if(value.availabilityMessage) {
+                shownDescription=element("p",value.availabilityMessage,{class:"native-class-reference-availability"});
+                const future=element("details",undefined,{class:"native-class-reference-future"});
+                future.open=content.querySelector(".native-class-reference-future")?.open ?? false;
+                future.append(element("summary","Rules when available"),description,results);
+                shownResults=future;
+            }
             const active = document.activeElement;
             const restoreKey = content.contains(active) ? active.getAttribute("data-preview-input") :
                 active === originatingFocus ? focusKey : null;
-            if(batch) content.replaceChildren(heading, description, controls, ...disclosures, batch, results);
-            else content.replaceChildren(heading, description, controls, ...disclosures, results);
+            if(batch) content.replaceChildren(heading, shownDescription, controls, ...disclosures, batch, shownResults);
+            else content.replaceChildren(heading, shownDescription, controls, ...disclosures, shownResults);
+            // Hide only precisely identified activities after a successful
+            // commit. Unknown or ambiguous IDs retain the static rendering.
+            for(const activity of combinedActivities) activity.hidden=true;
             if (restoreKey) {
                 const replacement = [...content.querySelectorAll("[data-preview-input]")].find(input =>
                     input.getAttribute("data-preview-input") === restoreKey && !input.disabled);
@@ -304,6 +341,7 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
         } catch {
             if (request !== revision || !section.isConnected) return;
             section.hidden = false;
+            for(const activity of section.referenceActivities ?? []) activity.hidden=false;
             restoreTables?.();
             // Do not leave old results visible after a failed snapshot read.
             const retry = element("button", "Retry current reference", { type: "button" });
