@@ -1,0 +1,24 @@
+# Shared class wiki V12 — implementation increment 1 (2026-12-03)
+
+## Scope and audited revisions
+
+- Wiki: `475b8353b27930ece4e07890a21a8e8f966f4d1e`
+- Core: `4ea4f23cfe0b308e680e2265b214f6edfa8f43cb`
+- Site: `aa15e85c5edf032275320b20442fe6c09501be5f`
+
+The approved V12 HTML is a presentation reference, not a content source. Keep the existing native reference reader, registry, hosted operations, imported class adapter, and generic reference fallback. No new browser-to-Core connection or character state is required.
+
+## Increment
+
+The native class adapter recognizes the authored `artisticExpressionRuleId` relationship. The linked rule's explicit Expression IDs are reconciled with the authorized catalog and exact reverse class ownership. Only present, referenced records appear as available; mismatches are reported. Expressions and Techniques remain independent rule identities. Nested catalogs use exact `parentExpression` ownership for Techniques and exact `parentClass` plus `requiredPact` for Pact-specific Invocations. Discovery uses the existing snapshot-pinned native rules page and detail operations, with bounded concurrent record reads. The linked and standalone option views use the same renderer. No display name determines membership or mechanical eligibility.
+
+The compact directory primitive now supports multi-entry search and bottom-aligned links; it is reused by Patron and Expression directories. Existing Pact disclosures and legacy class section navigation are retained in this increment pending full V12 navigation and layout work. Invocation filtering gains generic/Pact-specific modes and explicit repeatability where supplied. Minimum Bard levels, associated training, Casting Method grants, prerequisites and authored action presentations are visible from native records. Unknown fields remain readable through the existing structured fallback.
+
+## Remaining dependencies and acceptance limits
+
+- Full V12 sub-wiki layout, overview cards, separate section navigation and detail breadcrumbs, shared Pact directory layout, progression views/charts, specialized mechanical demonstrations, and visual/accessibility review are outstanding.
+- The Core private reference endpoints currently expose authorized catalog summaries and full native records, not a dedicated class-exploration contract. Bard mechanics classes contain authoritative calculations for Inspiration, training, culinary, painting and singing. The character acquisition endpoint requires verified character authority; do not reuse it for hypothetical Wiki exploration.
+- Add a bounded, authenticated, fingerprint-pinned read-only reference projection/preview contract in Core for the relevant mechanical results, and consume it through the existing private client/operation dispatcher. Reuse Core evaluators; no Wiki formulas or extracted prototype values. Express unresolved values explicitly. Full Bard mechanical rule prose also needs reconciliation with current Core authored records: the current Expression and Technique descriptions often provide summaries and unresolved action presentations rather than the complete detailed V12 text.
+- Invocation setting/Tasimin filtering requires verified authored restriction metadata. Do not infer setting availability from display names. No setting-specific entries or metadata were established by the inspected sample records.
+- The first-party catalog does not expose parent ownership in search summaries; discovery currently reads each candidate record. A scoped relationship projection is a potential optimization for large catalogs. Measure before changing the general catalog.
+- The new DOM test uses isolated simulated Core responses through the production reference API adapter and reader. This is not actual Core host publication/cache-invalidation acceptance, browser visual acceptance, or a release approval. No production content or main branch changes.
