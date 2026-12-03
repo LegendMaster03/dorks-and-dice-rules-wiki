@@ -1,4 +1,4 @@
-import { renderClassOptionContent } from "./native-class-option-detail.js";
+import { renderClassOptionContent, classOptionSymbol } from "./native-class-option-detail.js";
 // Class customization reference surfaces. Every linked system, option, and
 // preset resolves by native rule identity; file placement is not a UI contract.
 // No selections or preset composition are inferred from display metadata.
@@ -275,15 +275,11 @@ const mountedRead = element => {
     return () => !mounted || element.isConnected;
 };
 
-// The four approved Pact symbols are presentation hints, not membership or
-// mechanics. Unknown rule identities use the generic reference symbol.
-const PACT_ICONS = { "pact.warlock.blade": "sword", "pact.warlock.chain": "chain",
-    "pact.warlock.tome": "book", "pact.warlock.talisman": "pendant" };
+// Directory and detail headings share the same optional presentation mapping.
 function selectionCard(option, { node, hrefForRule, category }) {
     return node("article", { className: "native-class-option-overview" },
         node("span", { className: "native-class-choice-symbol symbol-" +
-            (category === "pact" ? PACT_ICONS[option.id] ?? "reference" :
-                category === "artistic-expression" ? "art" : "reference"), attributes: { "aria-hidden": "true" } }),
+            classOptionSymbol(option.id), attributes: { "aria-hidden": "true" } }),
         node("h4", { text: option.name || displayOptionId(option.id) }),
         ...(option.description ? [node("p", { className: "native-class-directory-excerpt",
             text: option.description })] : []),

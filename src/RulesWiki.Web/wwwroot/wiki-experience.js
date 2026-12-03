@@ -23,6 +23,11 @@ export const WIKI_GROUPS = [
     { name: "Creatures", description: "Stat blocks, types, and families", types: [["monster", "Bestiary"], ["creatureType", "Creature Types"], ["creature-type", "Creature Types"], ["monster-family", "Creature Families"], ["monsterFamily", "Creature Families"]] }
 ];
 
+// These first-party options have an owning class sub-wiki. Keep their
+// native categories available for search and direct references, but do
+// not advertise a duplicate top-level browsing destination.
+const CLASS_OWNED_SECTIONS = new Set(["patron", "pact", "invocation"]);
+
 const readStored = (key, fallback) => { try { return JSON.parse(window.localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const save = (key, value) => { try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* Optional device preferences. */ } };
 export const recentRules = () => {
@@ -235,9 +240,13 @@ export function installWikiExperience(app) {
     app.decorateBrowserRows = null;
     const availableGroups = () => {
         const origins = originsEnabled(app.rulesetReader);
+        const classSubwiki = app.rulesContext?.rulesetId === DEFAULT_RULESET_ID && app.wikiKinds?.has("class");
+        const nestedKinds = classSubwiki ? CLASS_OWNED_SECTIONS : new Set();
         const groups = WIKI_GROUPS.map(group => ({ ...group,
-            types: group.types.filter(([type]) => app.wikiKinds?.has(type) && !(origins && ORIGIN_KINDS.has(type))) })).filter(group => group.types.length);
-        const configured = new Set(groups.flatMap(group => group.types.map(([type]) => type)));
+            types: group.types.filter(([type]) => app.wikiKinds?.has(type) &&
+                !nestedKinds.has(type) && !(origins && ORIGIN_KINDS.has(type))) })).filter(group => group.types.length);
+        // Suppressed categories must not reappear in the catch-all menu.
+        const configured = new Set([...groups.flatMap(group => group.types.map(([type]) => type)), ...nestedKinds]);
         if (origins) {
             for (const kind of ORIGIN_KINDS) configured.add(kind);
             const characterIndex = groups.findIndex(group => group.name === "Characters");

@@ -67,12 +67,17 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
     let lastInputs = {};
     async function load(inputs) {
         const request = ++revision;
+        const originatingFocus = document.activeElement;
+        const focusKey = content.contains(originatingFocus) ? originatingFocus.getAttribute("data-preview-input") : null;
         status.textContent = "Recalculating current Core reference…";
         for (const input of content.querySelectorAll("[data-preview-input]")) {
             // The old availability state is no longer current. Prevent
             // dependent selections until the new authoritative response.
             if (input.type === "checkbox" || input.tagName === "SELECT") {
-                input.disabled = true;
+                if (input === document.activeElement && !input.disabled) {
+                    input.setAttribute("aria-disabled","true");
+                    input.setAttribute("data-preview-pending","true");
+                } else input.disabled = true;
                 const pending = input.closest("label")?.querySelector(".native-class-preview-control-pending");
                 if (pending) pending.hidden = false;
             }
@@ -97,7 +102,8 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             if (!validPreview(value)) throw new Error("Invalid reference preview.");
             section.hidden = false;
             lastInputs = Object.fromEntries(value.controls.map(c => [c.key, c.value]));
-            const focusKey = document.activeElement?.getAttribute?.("data-preview-input");
+            // Read focus just before committing, including after an async table
+            // projection. Do not steal focus if the reader has tabbed away.
             const heading = element("h4", value.title);
             const description = element("p", value.description);
             const controls = element("div", undefined, { class: "native-class-preview-controls" });
@@ -134,7 +140,19 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                     input.addEventListener("input", () => { output.textContent = input.value; });
                 }
                 input.disabled = control.disabled === true;
+                input.addEventListener("keydown", event => {
+                    if(input.hasAttribute("data-preview-pending") && event.key !== "Tab" && event.key !== "Escape")
+                        event.preventDefault();
+                });
+                input.addEventListener("click", event => {
+                    if(input.hasAttribute("data-preview-pending")) event.preventDefault();
+                });
                 input.addEventListener("change", () => {
+                    if(input.hasAttribute("data-preview-pending")) {
+                        if(input.type === "checkbox") input.checked = Boolean(lastInputs[control.key]);
+                        else input.value = String(lastInputs[control.key]);
+                        return;
+                    }
                     const next = control.kind === "choice" ? Number(input.value) :
                         input.type === "checkbox" ? input.checked : input.valueAsNumber;
                     if (typeof next === "number" && (!finite(next) || !input.checkValidity())) {
@@ -271,9 +289,17 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             }
             results.append(facts, ...meters, ...sizes, ...groups.filter(g=>g!==batch), ...(tablesFirst ? [...tables, ...charts] : [...charts, ...tables]));
             if(outcomeDetails) results.append(outcomeDetails);
+            const active = document.activeElement;
+            const restoreKey = content.contains(active) ? active.getAttribute("data-preview-input") :
+                active === originatingFocus ? focusKey : null;
             if(batch) content.replaceChildren(heading, description, controls, ...disclosures, batch, results);
             else content.replaceChildren(heading, description, controls, ...disclosures, results);
-            if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey && !input.disabled)?.focus();
+            if (restoreKey) {
+                const replacement = [...content.querySelectorAll("[data-preview-input]")].find(input =>
+                    input.getAttribute("data-preview-input") === restoreKey && !input.disabled);
+                const fallback = [...content.querySelectorAll("[data-preview-input]")].find(input => !input.disabled);
+                (replacement ?? fallback)?.focus({preventScroll:true});
+            }
             status.textContent = "";
         } catch {
             if (request !== revision || !section.isConnected) return;

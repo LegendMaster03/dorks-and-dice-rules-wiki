@@ -153,3 +153,12 @@
     font-size: .9rem;
     margin: .8rem 0 .2rem;
 }
+
+/* The advancement grid needs its own two-axis scrollport; otherwise the
+   horizontal overflow ancestor prevents headers sticking to the reader. */
+.wiki-experience .native-class-advancement-scroll {
+    max-height:min(35rem, max(12rem, calc(var(--native-class-reader-height, 75dvh) - var(--native-class-view-ribbon-height, 3.1rem) - 5rem)));
+    overflow:auto;
+    overscroll-behavior:contain;
+    isolation:isolate;
+}
