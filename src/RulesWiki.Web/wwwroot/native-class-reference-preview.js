@@ -71,7 +71,11 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
         for (const input of content.querySelectorAll("[data-preview-input]")) {
             // The old availability state is no longer current. Prevent
             // dependent selections until the new authoritative response.
-            if (input.type === "checkbox" || input.tagName === "SELECT") input.disabled = true;
+            if (input.type === "checkbox" || input.tagName === "SELECT") {
+                input.disabled = true;
+                const pending = input.closest("label")?.querySelector(".native-class-preview-control-pending");
+                if (pending) pending.hidden = false;
+            }
         }
         section.setAttribute("aria-busy", "true");
         // Keep input controls available, but never present old results as if
@@ -147,6 +151,11 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                     });
                     input.setAttribute("aria-describedby",help.id);
                     label.append(help);
+                }
+                if(control.kind === "boolean" || control.kind === "choice") {
+                    const pending = element("small","Waiting for recalculation.",{class:"native-class-preview-control-pending"});
+                    pending.hidden = true;
+                    label.append(pending);
                 }
                 controlElements.set(control.key,label);
                 if (control.group) {
@@ -250,7 +259,18 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             // but hide its stale result facts rather than disabling the reader.
             const batch = groups.find(group => group.classList.contains("native-class-prepared-batch"));
             if(batch) batch.setAttribute("data-interactive-results", "true");
+            const rawOutcomes = [...new Set([
+                ...value.facts.filter(f=>f.label==="Geometry result").map(f=>f.value),
+                ...(value.sizeComparisons??[]).flatMap(g=>g.sizes.map(size=>size.status))
+            ])];
+            const outcomeDetails = rawOutcomes.length ? element("details",undefined,{class:"native-class-technical-details"}) : null;
+            if(outcomeDetails) {
+                const entries = element("dl");
+                rawOutcomes.forEach(code=>entries.append(element("dt",displayOutcome(code)),element("dd",code)));
+                outcomeDetails.append(element("summary","Geometry result source codes"),entries);
+            }
             results.append(facts, ...meters, ...sizes, ...groups.filter(g=>g!==batch), ...(tablesFirst ? [...tables, ...charts] : [...charts, ...tables]));
+            if(outcomeDetails) results.append(outcomeDetails);
             if(batch) content.replaceChildren(heading, description, controls, ...disclosures, batch, results);
             else content.replaceChildren(heading, description, controls, ...disclosures, results);
             if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey && !input.disabled)?.focus();
