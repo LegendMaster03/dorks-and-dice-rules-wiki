@@ -69,12 +69,16 @@ const api = installNativeReferenceApi({ async operation(name, args) {
         return { contractVersion: 1, rulesetId, fingerprint, ruleId: id,
             preview: id === expression(16).id ? {
                 title: "Core supplied calculated reference", description: "Hypothetical fixture only",
-                controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false }],
+                controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false },
+                    { key: "batchFlavor", label: "Example selection", kind: "choice", value: inputs.batchFlavor ?? 1,
+                        options: [{ value: 1, label: "First option from API" }, { value: 8, label: "Second option from API" }], group: "Advanced controls" }],
                 facts: [{ label: "Core supplied result", value: "Result from API for " + level }],
                 tables: [{ title: "Core supplied table", columns: ["Level", "Result"], rows: [[String(level), "Current authored output"]] }],
                 groups: [{ title: "Returned effects", cards: [{ title: "Returned effect " + level, description: "Current effect prose",
                     facts: [{ label: "Returned magnitude", value: "Magnitude from API " + level }] }] }],
-                meters: [{ label: "Returned capacity", value: level, maximum: 20, unit: "units" }]
+                meters: [{ label: "Returned capacity", value: level, maximum: 20, unit: "units" }],
+                sizeComparisons: [{ title: "Returned dimensions", sizes: [{ label: "First size", width: 3, height: 3, depth: 3, unit: "ft",
+                    requiredCapacity: "Returned area", geometryEligible: level > 4, status: level > 4 ? "eligible" : "unavailable" }] }]
             } : null };
     }
     if (name === "getNativeRule") {
@@ -243,6 +247,15 @@ assert.match(preview.querySelector(".native-class-preview-card").textContent, /M
 assert.equal(preview.querySelector("meter").getAttribute("value"), "9");
 assert.equal(preview.querySelector("meter").getAttribute("max"), "20");
 assert.doesNotMatch(preview.textContent, /Magnitude from API 2/);
+assert.equal(preview.querySelector(".native-class-preview-size").getAttribute("data-geometry-eligible"), "true");
+const advanced = preview.querySelector("details[data-preview-group]");
+advanced.open = true;
+const choice = advanced.querySelector("select");
+choice.value = "8";
+choice.dispatchEvent(new Event("change", { bubbles: true }));
+await wait(() => reads.some(read => read.preview === expression(16).id && read.inputs.batchFlavor === 8));
+await wait(() => preview.querySelector("select").value === "8" && preview.getAttribute("aria-busy") === null);
+assert.equal(preview.querySelector("details[data-preview-group]").open, true);
 fingerprint = "c".repeat(64);
 const staleControl = preview.querySelector('input[data-preview-input="level"]');
 staleControl.value = "10";

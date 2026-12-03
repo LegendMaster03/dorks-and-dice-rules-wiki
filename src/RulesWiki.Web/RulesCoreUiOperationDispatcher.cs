@@ -131,7 +131,7 @@ public sealed class RulesCoreUiOperationDispatcher(IRulesCorePrivateClient rules
             if (parsed.RootElement.ValueKind != JsonValueKind.Object) return false;
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in parsed.RootElement.EnumerateObject())
-                if (!PreviewKey.IsMatch(property.Name) || !names.Add(property.Name) || names.Count > 12 ||
+                if (!PreviewKey.IsMatch(property.Name) || !names.Add(property.Name) || names.Count > 16 ||
                     property.Value.ValueKind is not (JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False))
                     return false;
             return true;

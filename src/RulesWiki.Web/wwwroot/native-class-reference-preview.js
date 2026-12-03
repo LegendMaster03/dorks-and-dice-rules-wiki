@@ -9,11 +9,14 @@ const optionalList = (items, limit, validate) => items == null ||
     (Array.isArray(items) && items.length <= limit && items.every(validate));
 function validPreview(value) {
     return value && text(value.title) && text(value.description) &&
-        Array.isArray(value.controls) && value.controls.length <= 12 &&
+        Array.isArray(value.controls) && value.controls.length <= 16 &&
         new Set(value.controls.map(c => c?.key)).size === value.controls.length &&
         value.controls.every(c => c && key.test(c.key) && text(c.label) &&
-            (c.disabled === undefined || typeof c.disabled === "boolean") &&
+            (c.disabled === undefined || typeof c.disabled === "boolean") && (c.group == null || text(c.group)) &&
             (c.kind === "boolean" ? typeof c.value === "boolean" :
+                c.kind === "choice" ? finite(c.value) && Array.isArray(c.options) && c.options.length > 0 &&
+                    c.options.length <= 100 && c.options.every(o => o && finite(o.value) && text(o.label)) &&
+                    new Set(c.options.map(o => o.value)).size === c.options.length && c.options.some(o => o.value === c.value) :
                 c.kind === "number" && [c.value,c.min,c.max,c.step].every(finite) &&
                 c.min <= c.value && c.value <= c.max && c.step > 0)) &&
         validFacts(value.facts) &&
@@ -22,6 +25,11 @@ function validPreview(value) {
             g.cards.every(c => c && text(c.title) && (c.description == null || text(c.description)) && validFacts(c.facts))) &&
         optionalList(value.meters, 20, m => m && text(m.label) && text(m.unit) &&
             finite(m.value) && finite(m.maximum) && m.maximum > 0 && m.value >= 0 && m.value <= m.maximum) &&
+        optionalList(value.sizeComparisons, 20, g => g && text(g.title) &&
+            Array.isArray(g.sizes) && g.sizes.length > 0 && g.sizes.length <= 30 &&
+            g.sizes.every(s => s && text(s.label) && text(s.unit) && text(s.requiredCapacity) &&
+                text(s.status) && typeof s.geometryEligible === "boolean" &&
+                [s.width,s.height,s.depth].every(n => finite(n) && n > 0))) &&
         Array.isArray(value.tables) && value.tables.length <= 20 &&
         value.tables.every(t => t && text(t.title) && Array.isArray(t.columns) &&
             t.columns.length > 0 && t.columns.length <= 30 && t.columns.every(text) &&
@@ -62,11 +70,18 @@ export function renderClassReferencePreview(reader, ruleId) {
             const heading = element("h4", value.title);
             const description = element("p", value.description);
             const controls = element("div", undefined, { class: "native-class-preview-controls" });
+            const groupStates = new Map([...content.querySelectorAll("details[data-preview-group]")]
+                .map(detail => [detail.getAttribute("data-preview-group"), detail.open]));
+            const groupedControls = new Map();
             for (const control of value.controls) {
                 const label = element("label", undefined, { class: "native-class-preview-control" });
                 label.append(element("span", control.label));
-                const input = element("input", undefined, { "data-preview-input": control.key });
-                if (control.kind === "boolean") {
+                const input = element(control.kind === "choice" ? "select" : "input", undefined, { "data-preview-input": control.key });
+                if (control.kind === "choice") {
+                    for (const choice of control.options)
+                        input.append(element("option", choice.label, { value: choice.value }));
+                    input.value = String(control.value);
+                } else if (control.kind === "boolean") {
                     input.type = "checkbox";
                     input.checked = control.value;
                 } else {
@@ -83,7 +98,8 @@ export function renderClassReferencePreview(reader, ruleId) {
                 }
                 input.disabled = control.disabled === true;
                 input.addEventListener("change", () => {
-                    const next = input.type === "checkbox" ? input.checked : input.valueAsNumber;
+                    const next = control.kind === "choice" ? Number(input.value) :
+                        input.type === "checkbox" ? input.checked : input.valueAsNumber;
                     if (typeof next === "number" && (!finite(next) || !input.checkValidity())) {
                         status.textContent = "Enter a value within the supplied bounds.";
                         return;
@@ -92,8 +108,18 @@ export function renderClassReferencePreview(reader, ruleId) {
                     load(lastInputs);
                 });
                 label.append(input);
-                controls.append(label);
+                if (control.group) {
+                    if (!groupedControls.has(control.group)) {
+                        const disclosure = element("details", undefined, { class: "native-class-preview-control-group", "data-preview-group": control.group });
+                        disclosure.open = groupStates.get(control.group) ?? false;
+                        const body = element("div", undefined, { class: "native-class-preview-controls" });
+                        disclosure.append(element("summary", control.group), body);
+                        groupedControls.set(control.group, { disclosure, body });
+                    }
+                    groupedControls.get(control.group).body.append(label);
+                } else controls.append(label);
             }
+            const disclosures = [...groupedControls.values()].map(group => group.disclosure);
             const facts = element("dl", undefined, { class: "native-class-preview-facts" });
             for (const fact of value.facts) {
                 const item = element("div");
@@ -145,8 +171,31 @@ export function renderClassReferencePreview(reader, ruleId) {
                 region.append(grid);
                 return region;
             });
-            content.replaceChildren(heading, description, controls, facts, ...meters, ...groups, ...tables);
-            if (focusKey) [...controls.querySelectorAll("input")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
+            const sizes = (value.sizeComparisons ?? []).map(group => {
+                const region = element("section", undefined, { class: "native-class-preview-size-group" });
+                region.append(element("h4", group.title));
+                const grid = element("div", undefined, { class: "native-class-preview-size-grid" });
+                // Only illustrative scale is calculated here; no geometry test or
+                // capacity calculation is performed by the presentation.
+                const max = Math.max(...group.sizes.map(s => Math.max(s.width, s.height, s.depth)));
+                for (const size of group.sizes) {
+                    const item = element("article", undefined, { class: "native-class-preview-size",
+                        "data-geometry-eligible": size.geometryEligible });
+                    const art = element("div", undefined, { class: "native-class-envelope-art", "aria-hidden": "true" });
+                    const box = element("div", undefined, { class: "native-class-envelope-box" });
+                    box.style.setProperty("--envelope-width", (size.width / max * 76) + "%");
+                    box.style.setProperty("--envelope-height", (size.height / max * 76) + "%");
+                    box.style.setProperty("--envelope-depth", (size.depth / max * 12) + "px");
+                    art.append(box);
+                    item.append(art, element("strong", size.label), element("small", size.width + " × " + size.height + " × " + size.depth + " " + size.unit),
+                        element("small", size.requiredCapacity), element("span", size.status.replace(/-/g, " "), { class: "native-class-envelope-status" }));
+                    grid.append(item);
+                }
+                region.append(grid);
+                return region;
+            });
+            content.replaceChildren(heading, description, controls, facts, ...meters, ...sizes, ...disclosures, ...groups, ...tables);
+            if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
             status.textContent = "";
         } catch {
             if (request !== revision || !section.isConnected) return;
