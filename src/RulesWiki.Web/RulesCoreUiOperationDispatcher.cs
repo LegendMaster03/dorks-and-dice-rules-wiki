@@ -80,6 +80,7 @@ public sealed class RulesCoreUiOperationDispatcher(IRulesCorePrivateClient rules
             "searchNativeRules" when arguments.Length == 2 => Search(arguments),
             "getNativeRule" when arguments.Length == 2 => Get(
                 $"/api/private/rulesets/{Escape(Id(arguments, 0))}/rules/{Escape(Id(arguments, 1, rule: true))}"),
+            "getNativeClassReference" when arguments.Length == 4 => ClassReference(arguments),
             "getNativeOriginHierarchy" when arguments.Length == 3 => Origin(arguments, "hierarchy"),
             "getNativeOriginSource" when arguments.Length == 3 => Origin(arguments, "source"),
             "getNativeOriginTraitSources" when arguments.Length == 3 => Origin(arguments, "trait-sources"),
@@ -117,6 +118,34 @@ public sealed class RulesCoreUiOperationDispatcher(IRulesCorePrivateClient rules
             !OriginTarget(projection, target))
             throw new InvalidDataException();
         return Get($"/api/private/rulesets/{Escape(ruleset)}/origins/{projection}/{Escape(target)}?fingerprint={Escape(fingerprint!)}");
+    }
+
+    private static readonly Regex PreviewKey = new(@"\A[a-z][a-zA-Z0-9]{0,39}\z",
+        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static bool ValidPreviewInputs(string json)
+    {
+        if (json.Length > 1024) return false;
+        try
+        {
+            using var parsed = JsonDocument.Parse(json);
+            if (parsed.RootElement.ValueKind != JsonValueKind.Object) return false;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in parsed.RootElement.EnumerateObject())
+                if (!PreviewKey.IsMatch(property.Name) || !names.Add(property.Name) || names.Count > 12 ||
+                    property.Value.ValueKind is not (JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False))
+                    return false;
+            return true;
+        }
+        catch (JsonException) { return false; }
+    }
+    private static RulesCorePrivateRequest ClassReference(JsonElement[] arguments)
+    {
+        var ruleset = Id(arguments, 0);
+        var id = Id(arguments, 2, rule: true);
+        if (ruleset != "first-party-001" || arguments[1].ValueKind != JsonValueKind.String ||
+            !ValidFingerprint(arguments[1].GetString()) || arguments[3].ValueKind != JsonValueKind.Object ||
+            !ValidPreviewInputs(arguments[3].GetRawText())) throw new InvalidDataException();
+        return Get($"/api/private/rulesets/{Escape(ruleset)}/class-reference/{Escape(id)}?fingerprint={Escape(arguments[1].GetString()!)}&inputs={Escape(arguments[3].GetRawText())}");
     }
 
     // Search parameters are an allowlist, including their value types and size.
@@ -172,6 +201,17 @@ public sealed class RulesCoreUiOperationDispatcher(IRulesCorePrivateClient rules
             var fingerprint = Uri.UnescapeDataString(encoded);
             if (!ValidFingerprint(fingerprint) || Escape(fingerprint) != encoded) return false;
             return OriginTarget(path[6], path[7]);
+        }
+        if (path.Length == 7 && path[4] == "first-party-001" && path[5] == "class-reference")
+        {
+            if (parts.Length != 2 || !IsRuleId(path[6])) return false;
+            var query = parts[1].Split('&');
+            if (query.Length != 2 || !query[0].StartsWith("fingerprint=", StringComparison.Ordinal) ||
+                !query[1].StartsWith("inputs=", StringComparison.Ordinal)) return false;
+            var fp = Uri.UnescapeDataString(query[0]["fingerprint=".Length..]);
+            var inputs = Uri.UnescapeDataString(query[1]["inputs=".Length..]);
+            return ValidFingerprint(fp) && Escape(fp) == query[0]["fingerprint=".Length..] &&
+                Escape(inputs) == query[1]["inputs=".Length..] && ValidPreviewInputs(inputs);
         }
         if (path.Length is not (6 or 7) || !IsRulesetId(path[4]) || path[5] != "rules") return false;
         return path.Length == 6 || (parts.Length == 1 && IsRuleId(path[6]));

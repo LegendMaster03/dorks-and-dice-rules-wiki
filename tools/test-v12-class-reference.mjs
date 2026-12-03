@@ -61,6 +61,19 @@ const api = installNativeReferenceApi({ async operation(name, args) {
         return { rulesetId, fingerprint, total: matching.length, offset, limit,
             rules: matching.slice(offset, offset + limit).map(({ id, name, kind }) => ({id, name, kind})) };
     }
+    if (name === "getNativeClassReference") {
+        const [ruleset, requestedFingerprint, id, inputs] = args;
+        assert.equal(ruleset, rulesetId);
+        reads.push({ preview: id, inputs });
+        const level = inputs.level ?? 2;
+        return { contractVersion: 1, rulesetId, fingerprint, ruleId: id,
+            preview: id === expression(16).id ? {
+                title: "Core supplied calculated reference", description: "Hypothetical fixture only",
+                controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false }],
+                facts: [{ label: "Core supplied result", value: "Result from API for " + level }],
+                tables: [{ title: "Core supplied table", columns: ["Level", "Result"], rows: [[String(level), "Current authored output"]] }]
+            } : null };
+    }
     if (name === "getNativeRule") {
         const record = records.get(args[1]);
         if (!record) throw new Error("rule_not_found");
@@ -76,9 +89,10 @@ async function wait(predicate) {
     }
     assert.fail("Class reference did not settle: " + mount.textContent.slice(0, 1000));
 }
-async function open(id) {
+async function open(id, withPreview = false) {
     const context = { rulesetId, fingerprint };
-    const reader = createRulesetReader(api, context);
+    const reader = createRulesetReader(api, context, withPreview ? { id: rulesetId, fingerprint,
+        capabilities: { read: true, write: false, classReferenceContractVersion: 1 } } : null);
     await renderNativeDetail(mount, await reader.resolve(id), () => {}, null, { context, reader });
     return reader;
 }
@@ -205,5 +219,25 @@ assert.doesNotMatch(mount.textContent, /Improved specialty/);
 await wait(() => mount.querySelector(".native-class-option-progression").textContent.includes("Renamed feature from Core"));
 assert.match(mount.querySelector(".native-class-linked-features").textContent, /Updated authored feature content/);
 assert.doesNotMatch(mount.textContent, /Authoritative feature content/);
+// Only an advertised capability activates calculated references, and every
+// input change sends a new pinned read. The consumer does not compute results.
+assert.equal(reads.some(read => read.preview), false);
+await open(expression(16).id, true);
+await wait(() => mount.textContent.includes("Result from API for 2"));
+const preview = mount.querySelector(".native-class-calculated-reference");
+const control = preview.querySelector('input[data-preview-input="level"]');
+control.value = "9";
+control.dispatchEvent(new Event("change", { bubbles: true }));
+await wait(() => preview.textContent.includes("Result from API for 9"));
+assert.ok(reads.some(read => read.preview === expression(16).id && read.inputs.level === 9));
+assert.match(preview.textContent, /Current authored output/);
+fingerprint = "c".repeat(64);
+const staleControl = preview.querySelector('input[data-preview-input="level"]');
+staleControl.value = "10";
+staleControl.dispatchEvent(new Event("change", { bubbles: true }));
+await wait(() => preview.textContent.includes("Calculated reference unavailable"));
+assert.doesNotMatch(preview.textContent, /Result from API for 9/);
+await open(expression(16).id, true);
+await wait(() => mount.textContent.includes("Result from API for 2"));
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();

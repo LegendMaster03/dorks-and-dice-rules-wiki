@@ -1,0 +1,129 @@
+// Generic presentation for Core-provided hypothetical reference controls and
+// results. The browser never implements a class-specific mechanical formula.
+const text = value => typeof value === "string";
+const finite = value => typeof value === "number" && Number.isFinite(value);
+const key = /^[a-z][a-zA-Z0-9]{0,39}$/;
+function validPreview(value) {
+    return value && text(value.title) && text(value.description) &&
+        Array.isArray(value.controls) && value.controls.length <= 12 &&
+        new Set(value.controls.map(c => c?.key)).size === value.controls.length &&
+        value.controls.every(c => c && key.test(c.key) && text(c.label) &&
+            (c.disabled === undefined || typeof c.disabled === "boolean") &&
+            (c.kind === "boolean" ? typeof c.value === "boolean" :
+                c.kind === "number" && [c.value,c.min,c.max,c.step].every(finite) &&
+                c.min <= c.value && c.value <= c.max && c.step > 0)) &&
+        Array.isArray(value.facts) && value.facts.length <= 100 &&
+        value.facts.every(f => f && text(f.label) && text(f.value)) &&
+        Array.isArray(value.tables) && value.tables.length <= 20 &&
+        value.tables.every(t => t && text(t.title) && Array.isArray(t.columns) &&
+            t.columns.length > 0 && t.columns.length <= 30 && t.columns.every(text) &&
+            Array.isArray(t.rows) && t.rows.length <= 200 &&
+            t.rows.every(row => Array.isArray(row) && row.length === t.columns.length && row.every(text)));
+}
+const element = (tag, content, attrs = {}) => {
+    const el = document.createElement(tag);
+    if (content !== undefined) el.textContent = content;
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+    return el;
+};
+export function renderClassReferencePreview(reader, ruleId) {
+    if (typeof reader?.classReference !== "function") return null;
+    const section = element("section", undefined, { class: "native-class-calculated-reference" });
+    section.hidden = true;
+    const status = element("p", "", { role: "status", "aria-live": "polite", class: "native-class-help" });
+    const content = element("div");
+    section.append(status, content);
+    let revision = 0;
+    let lastInputs = {};
+    async function load(inputs) {
+        const request = ++revision;
+        status.textContent = "Loading current Core reference…";
+        section.setAttribute("aria-busy", "true");
+        try {
+            const value = await reader.classReference(ruleId, inputs);
+            if (request !== revision || !section.isConnected) return;
+            if (value === null) {
+                content.replaceChildren();
+                section.hidden = true;
+                return;
+            }
+            if (!validPreview(value)) throw new Error("Invalid reference preview.");
+            section.hidden = false;
+            lastInputs = Object.fromEntries(value.controls.map(c => [c.key, c.value]));
+            const focusKey = document.activeElement?.getAttribute?.("data-preview-input");
+            const heading = element("h4", value.title);
+            const description = element("p", value.description);
+            const controls = element("div", undefined, { class: "native-class-preview-controls" });
+            for (const control of value.controls) {
+                const label = element("label", undefined, { class: "native-class-preview-control" });
+                label.append(element("span", control.label));
+                const input = element("input", undefined, { "data-preview-input": control.key });
+                if (control.kind === "boolean") {
+                    input.type = "checkbox";
+                    input.checked = control.value;
+                } else {
+                    // A compact range is a display choice; bounds and values
+                    // are returned by Core. Decimal/wide ranges use number inputs.
+                    input.type = control.step === 1 && control.max - control.min <= 100 ? "range" : "number";
+                    input.min = String(control.min);
+                    input.max = String(control.max);
+                    input.step = String(control.step);
+                    input.value = String(control.value);
+                    const output = element("output", String(control.value));
+                    label.append(output);
+                    input.addEventListener("input", () => { output.textContent = input.value; });
+                }
+                input.disabled = control.disabled === true;
+                input.addEventListener("change", () => {
+                    const next = input.type === "checkbox" ? input.checked : input.valueAsNumber;
+                    if (typeof next === "number" && (!finite(next) || !input.checkValidity())) {
+                        status.textContent = "Enter a value within the supplied bounds.";
+                        return;
+                    }
+                    lastInputs = { ...lastInputs, [control.key]: next };
+                    load(lastInputs);
+                });
+                label.append(input);
+                controls.append(label);
+            }
+            const facts = element("dl", undefined, { class: "native-class-preview-facts" });
+            for (const fact of value.facts) {
+                const item = element("div");
+                item.append(element("dt", fact.label), element("dd", fact.value));
+                facts.append(item);
+            }
+            const tables = value.tables.map(table => {
+                const wrap = element("div", undefined, { class: "native-class-table-scroll", role: "region", tabindex: "0", "aria-label": table.title });
+                const grid = element("table", undefined, { class: "native-class-option-progression" });
+                const head = element("thead"), header = element("tr");
+                for (const column of table.columns) header.append(element("th", column, { scope: "col" }));
+                head.append(header);
+                const body = element("tbody");
+                for (const row of table.rows) {
+                    const tr = element("tr");
+                    row.forEach((cell, index) => tr.append(element(index === 0 ? "th" : "td", cell, index === 0 ? { scope: "row" } : {})));
+                    body.append(tr);
+                }
+                grid.append(element("caption", table.title), head, body);
+                wrap.append(grid);
+                return wrap;
+            });
+            content.replaceChildren(heading, description, controls, facts, ...tables);
+            if (focusKey) [...controls.querySelectorAll("input")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
+            status.textContent = "";
+        } catch {
+            if (request !== revision || !section.isConnected) return;
+            section.hidden = false;
+            // Do not leave old results visible after a failed snapshot read.
+            const retry = element("button", "Retry current reference", { type: "button" });
+            retry.addEventListener("click", () => load(lastInputs));
+            content.replaceChildren(retry);
+            status.textContent = "Calculated reference unavailable. Reload the rule if the Core catalog has changed.";
+        } finally {
+            if (request === revision) section.removeAttribute("aria-busy");
+        }
+    }
+    // Defer until the staged native renderer is mounted.
+    Promise.resolve().then(() => load({}));
+    return section;
+}

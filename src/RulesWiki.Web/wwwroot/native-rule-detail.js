@@ -1,4 +1,5 @@
 import { renderClassOptionContent, installClassReferenceStyles } from "./native-class-option-detail.js";
+import { renderClassReferencePreview } from "./native-class-reference-preview.js";
 import { renderNestedClassOptions } from "./native-class-customization.js";
 import { renderNativeClass } from "./native-class-detail.js";
 import { renderNativeMonster } from "./native-monster-detail.js";
@@ -123,6 +124,10 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
         const page = element("div", { className: "native-class-reference native-class-option-page" },
             renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule,
                 getRule: reader ? id => reader.resolve(id) : null, fingerprint: detail.fingerprint }));
+        if (rule.kind === "artistic-expression") {
+            const preview = renderClassReferencePreview(reader, rule.id);
+            if (preview) page.append(preview);
+        }
         if (reader && (rule.kind === "artistic-expression" || rule.kind === "pact")) {
             const nested = rule.kind === "artistic-expression"
                 ? [
@@ -158,13 +163,16 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             }, path);
         };
         article.classList.add("rules-wiki-native-class-article");
-        article.replaceChildren(renderNativeClass(rule, {
+        const classPage = renderNativeClass(rule, {
             renderValue: renderNativeValue,
             hrefForRule,
             getRule: reader ? id => reader.resolve(id) : null,
             searchRules: reader ? filters => reader.search(filters) : null,
             catalogFingerprint: detail.fingerprint
-        }));
+        });
+        const preview = renderClassReferencePreview(reader, rule.id);
+        if (preview) (classPage.querySelector(".native-class-artistic-progression") ?? classPage.querySelector("#native-class-progression"))?.append(preview);
+        article.replaceChildren(classPage);
     } else if (typeof rule.definition.description === "string") {
         article.append(element("p", { text: rule.definition.description }));
     }

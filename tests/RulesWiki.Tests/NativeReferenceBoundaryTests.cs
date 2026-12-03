@@ -33,6 +33,28 @@ public sealed class NativeReferenceBoundaryTests
             Assert.Throws<KeyNotFoundException>(() => RulesCoreUiOperationDispatcher.BuildRequest(removed, []));
     }
 
+    [Fact]
+    public void ClassReferenceIsAnExplicitPrivateReadWithBoundedPrimitiveInputs()
+    {
+        var arguments = JsonSerializer.Deserialize<JsonElement[]>(
+            """["first-party-001","snapshot","artistic-expression.bard.painting",{"level":10,"muralism":true}]""")!;
+        var request = RulesCoreUiOperationDispatcher.BuildRequest("getNativeClassReference", arguments);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal("/api/private/rulesets/first-party-001/class-reference/artistic-expression.bard.painting?fingerprint=snapshot&inputs=" +
+            Uri.EscapeDataString("""{"level":10,"muralism":true}"""), request.PathAndQuery);
+        foreach (var invalid in new[]
+        {
+            """["dnd-5e","snapshot","class.bard",{}]""",
+            """["first-party-001","","class.bard",{}]""",
+            """["first-party-001","snapshot","../class.bard",{}]""",
+            """["first-party-001","snapshot","class.bard",{"level":{"other":1}}]""",
+            """["first-party-001","snapshot","class.bard",{"level":1,"level":2}]""",
+            """["first-party-001","snapshot","class.bard",{"level":"2"}]"""
+        })
+            Assert.Throws<InvalidDataException>(() => RulesCoreUiOperationDispatcher.BuildRequest(
+                "getNativeClassReference", JsonSerializer.Deserialize<JsonElement[]>(invalid)!));
+    }
+
     [Theory]
     [InlineData("getNativeOriginHierarchy", "biological", "hierarchy")]
     [InlineData("getNativeOriginSource", "species.elf", "source")]
@@ -88,6 +110,10 @@ public sealed class NativeReferenceBoundaryTests
     [InlineData("/api/private/rulesets/dnd-5e/origins/source/species.elf?fingerprint=x")]
     [InlineData("/api/private/rulesets/first-party-001/origins/unknown/species.elf?fingerprint=x")]
     [InlineData("/api/private/rulesets-other")]
+    [InlineData("/api/private/rulesets/first-party-001/class-reference/class.bard?fingerprint=x")]
+    [InlineData("/api/private/rulesets/first-party-001/class-reference/class.bard?fingerprint=x&inputs=%7B%7D&other=y")]
+    [InlineData("/api/private/rulesets/dnd-5e/class-reference/class.bard?fingerprint=x&inputs=%7B%7D")]
+    [InlineData("/api/private/rulesets/first-party-001/class-reference/class.bard?fingerprint=x&inputs=%5B%5D")]
     [InlineData("/api/private/rulesets/first-party-001/rules/condition.blinded/extra")]
     [InlineData("/api/private/rulesets/first-party-001/rules/condition.blinded?q=other")]
     public async Task PrivateClientRejectsNonNativeReadRoutesBeforeTicketExchange(string path)

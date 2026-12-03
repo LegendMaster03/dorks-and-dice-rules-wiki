@@ -643,3 +643,14 @@
 .native-class-linked-feature > h4 { font-size:1rem; }
 .native-class-artistic-progression { margin-block:1rem; }
 .native-class-reference [hidden] { display:none !important; }
+
+.native-class-calculated-reference { border-top:1px solid var(--bs-border-color); padding:1rem 0; margin-block:1rem; }
+.native-class-preview-controls, .native-class-preview-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.8rem; margin:.8rem 0; }
+.native-class-preview-control { display:grid; grid-template-columns:1fr auto; align-items:center; gap:.25rem .65rem; font-size:.85rem; }
+.native-class-preview-control input:not([type=checkbox]) { grid-column:1/-1; width:100%; }
+.native-class-preview-control input[type=range], .native-class-preview-control input[type=checkbox] { accent-color:var(--bs-primary); }
+.native-class-preview-control output { font-weight:650; font-variant-numeric:tabular-nums; }
+.native-class-preview-facts > div { padding:.75rem; border:1px solid var(--bs-border-color); border-radius:.45rem; }
+.native-class-preview-facts dt { font-size:.78rem; color:var(--bs-secondary-color); }
+.native-class-preview-facts dd { margin:0; font-size:1.2rem; font-weight:650; font-variant-numeric:tabular-nums; }
+.native-class-calculated-reference[aria-busy=true] .native-class-preview-facts { opacity:.65; }

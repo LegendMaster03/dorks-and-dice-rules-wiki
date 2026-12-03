@@ -10,6 +10,14 @@ export function createRulesetReader(api, context, descriptor = null) {
         context: c,
         packageDescriptor: authorized,
         ...createOriginReferenceReader(api, c, authorized),
+        ...(authorized?.capabilities.classReferenceContractVersion === 1 && typeof api.getNativeClassReference === "function"
+            ? { async classReference(ruleId, inputs = {}) {
+                nativeRuleIdentity(ruleId);
+                const result = assertSnapshot(c, await api.getNativeClassReference(c.rulesetId, c.fingerprint, ruleId, inputs));
+                if (result.contractVersion !== 1 || result.ruleId !== ruleId || !Object.hasOwn(result, "preview"))
+                    throw new Error("Invalid class reference preview envelope.");
+                return result.preview;
+            } } : {}),
         async search(filters = {}) {
             const response = assertSnapshot(c, await api.searchNativeRules(c.rulesetId, filters));
             if (!Array.isArray(response.rules) || !Number.isInteger(response.total) || response.total < 0)
