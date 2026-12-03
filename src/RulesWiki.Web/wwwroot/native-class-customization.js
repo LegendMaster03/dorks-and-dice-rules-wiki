@@ -474,6 +474,7 @@ function renderSystem(system, dependencies) {
         node("summary", {}, node("span", { className: "native-class-system-heading" },
             summaryName, node("span", { className: "native-class-system-description", text: description })),
             summaryCount));
+    wrapper.classWikiSystem = { name: system.name, category: system.category, id: system.id, description };
     const body = node("div", { className: "native-class-customization-system-body" });
     const show = (name, options, properties) => {
         body.replaceChildren();
@@ -661,6 +662,16 @@ export function renderClassCustomizations(definition, dependencies) {
         wrapper.append(node("p", { className: "native-class-help", text:
             "Explore how this class is configured. These are rule references, not a character builder." }));
         const panels = systems.map(system => renderSystem(system, dependencies));
+        const keys = new Set();
+        for (const panel of panels) {
+            const { id, category, name } = panel.classWikiSystem;
+            const key = id || category || name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            let fragment = "native-class-system-" + encodeURIComponent(key);
+            for (let suffix = 2; keys.has(fragment); suffix++) fragment = "native-class-system-" + encodeURIComponent(key) + "-" + suffix;
+            keys.add(fragment);
+            panel.setAttribute("id", fragment);
+        }
+        wrapper.classWikiSystems = panels;
         // Show the first customization system without requiring a second click.
         // Independent rule discovery still happens only when that panel opens.
         if (panels.length) panels[0].open = true;

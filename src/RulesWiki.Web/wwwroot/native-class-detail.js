@@ -486,7 +486,8 @@ export function renderNativeClass(rule, {
     if (definition.description) header.append(node("p", { text: definition.description }));
     if (definition.rulesStatus) header.append(node("p", { className: "native-class-status", text:
         `Rules status: ${valueLabel(definition.rulesStatus)}${definition.alphaVersion ? ` · Alpha ${definition.alphaVersion}` : ""}` }));
-    root.append(header, renderSummary(definition, presentation, renderValue));
+    const overview = node("section", { className: "native-class-section", attributes: { id: "native-class-overview" } }, header);
+    const traits = renderSummary(definition, presentation, renderValue);
     const firstLevel = new Map();
     for (const row of rows) for (const id of row.featureGrants ?? []) {
         if (!firstLevel.has(id)) firstLevel.set(id, row.level);
@@ -561,28 +562,62 @@ export function renderNativeClass(rule, {
                 "Mystic Arcanum is separate from Pact Magic slots." })] : []),
             ...(definition.separateGrants.pactMagicSlotsRecover === "short-or-long-rest" ? [node("p", { text:
                 "Pact Magic slots recover on a Short or Long Rest." })] : [])) : null;
+    const systems = customization?.classWikiSystems ?? [];
+    const systemLabels = { patron: "Patrons", pact: "Pacts", invocation: "Invocations",
+        "artistic-expression": "Artistic Expressions" };
+    const systemLabel = panel => systemLabels[panel.classWikiSystem.category] || panel.classWikiSystem.name;
+    if (systems.length) {
+        const cards = node("div", { className: "native-class-overview-cards" });
+        for (const panel of systems) {
+            const meta = panel.classWikiSystem;
+            cards.append(node("article", { className: "native-class-overview-card" },
+                node("h3", { text: systemLabel(panel) }),
+                node("p", { text: meta.description }),
+                node("a", { className: "native-class-explore", text: "Explore " + systemLabel(panel),
+                    attributes: { href: "#" + panel.getAttribute("id") } })));
+            if (meta.category === "artistic-expression") {
+                cards.append(node("article", { className: "native-class-overview-card" },
+                    node("h3", { text: "Artistic Techniques" }),
+                    node("p", { text: "How do you specialize in your art?" }),
+                    node("span", { className: "native-class-explore-note", text: "Explore within each Expression." })));
+            }
+        }
+        overview.append(cards);
+    }
+    overview.append(traits);
     const navigation = node("nav", { className: "native-class-navigation", attributes: { "aria-label": "Class sections" } });
     navigation.append(node("strong", { className: "wiki-class-nav-name", text: rule.name }));
     const mobileSections = node("select", { className: "wiki-mobile-section-select", attributes: { "aria-label": "Class section" } });
     const sectionLinks = [];
-    const contents = [customization, progression.sectionNode, grants, features.sectionNode, ...additionalSections].filter(Boolean);
-    for (const item of contents) {
+    const contents = [overview, progression.sectionNode, features.sectionNode, customization, grants, ...additionalSections].filter(Boolean);
+    const pageEntries = contents.flatMap(item => {
+        const id = item.getAttribute("id") || "native-class-customization";
         const fullHeading = item.querySelector?.("h3")?.textContent || item.children[0]?.textContent;
-        const heading = ({ "Class customization": "Options", "Class advancement": "Advancement", "Spellcasting and resource notes": "Resources", "Features by level": "Features" })[fullHeading] || fullHeading;
-        const link = node("a", { text: heading, attributes: { href: `#${item.getAttribute("id") || "native-class-customization"}` } });
+        const heading = item === overview ? "Overview" : ({ "Class customization": "Options",
+            "Class advancement": "Advancement", "Spellcasting and resource notes": "Resources",
+            "Features by level": "Class Features" })[fullHeading] || fullHeading;
+        if (item !== customization || !systems.length) return [{ id, heading }];
+        return [...systems.map(panel => ({ id: panel.getAttribute("id"), heading: systemLabel(panel) })),
+            // Keep the aggregate route for existing bookmarks and additional class-specific rules.
+            { id, heading: "All options" }];
+    });
+    for (const { id, heading } of pageEntries) {
+        const link = node("a", { text: heading, attributes: { href: "#" + id } });
         sectionLinks.push(link);
         navigation.append(link);
-        mobileSections.append(node("option", { text: heading, attributes: { value: item.getAttribute("id") || "native-class-customization" } }));
+        mobileSections.append(node("option", { text: heading, attributes: { value: id } }));
     }
     mobileSections.addEventListener("change", () => {
         sectionLinks.find(link => link.getAttribute("href") === `#${mobileSections.value}`)?.click();
     });
     navigation.append(mobileSections);
     const notes = Array.isArray(definition.referenceNotes) ? definition.referenceNotes.filter(note => typeof note === "string") : [];
-    root.append(navigation, ...(notes.length ? [node("aside", { className: "native-class-rules-note" },
-        ...notes.flatMap(note => ruleParagraphs(note, node)))] : []), ...contents);
+    if (notes.length) overview.append(node("aside", { className: "native-class-rules-note" },
+        ...notes.flatMap(note => ruleParagraphs(note, node))));
+    const page = node("div", { className: "native-class-subwiki-page" }, ...contents);
+    root.append(node("div", { className: "native-class-subwiki-layout" }, navigation, page));
     const playtestNotes = Array.isArray(definition.playtestNotes) ? definition.playtestNotes.filter(note => typeof note === "string") : [];
-    if (playtestNotes.length) root.append(node("aside", { className: "wiki-playtest-notes" },
+    if (playtestNotes.length) overview.append(node("aside", { className: "wiki-playtest-notes" },
         node("h3", { text: "Playtest notes" }), ...playtestNotes.flatMap(note => ruleParagraphs(note, node))));
     // Hosted shell navigation may intercept ordinary # links and rebuild the
     // entire detail pane. Handle in-class fragments locally, before bubbling,
@@ -593,21 +628,37 @@ export function renderNativeClass(rule, {
         const id = item.getAttribute("id");
         if (id) localTargets.set(id, item);
     }
+    for (const system of systems) localTargets.set(system.getAttribute("id"), system);
     for (const [id, card] of features.featureCards) localTargets.set(id, card);
     for (const group of features.groups.children) {
         const id = group.getAttribute("id");
         if (id) localTargets.set(id, group);
     }
+    const showPanel = id => {
+        const selectedSystem = systems.find(panel => panel.getAttribute("id") === id);
+        const active = selectedSystem ? customization : contents.find(item => item.getAttribute("id") === id);
+        if (!active) return false;
+        for (const item of contents) item.hidden = item !== active;
+        if (customization) {
+            for (const child of customization.children) child.hidden = Boolean(selectedSystem && child !== selectedSystem && child !== customization.children[0]);
+            if (customization.children[0]) customization.children[0].textContent = selectedSystem ? systemLabel(selectedSystem) : "Class customization";
+            if (selectedSystem) selectedSystem.open = true;
+        }
+        for (const link of sectionLinks) {
+            if (link.getAttribute("href") === "#" + id) link.setAttribute("aria-current", "location");
+            else link.removeAttribute?.("aria-current");
+        }
+        mobileSections.value = id;
+        return true;
+    };
+    root.showNativeClassOverview = () => showPanel("native-class-overview");
+    showPanel("native-class-overview");
     const revealFragment = id => {
         if (!current()) return false;
         const target = localTargets.get(id);
         if (!target) return false;
         const sectionId = id.startsWith("native-class-feature") ? "native-class-features" : id;
-        for (const link of sectionLinks) {
-            if (link.getAttribute("href") === `#${sectionId}`) link.setAttribute("aria-current", "location");
-            else link.removeAttribute("aria-current");
-        }
-        if ([...mobileSections.children].some(option => option.getAttribute("value") === sectionId)) mobileSections.value = sectionId;
+        if (!showPanel(sectionId)) return false;
         const level = features.featureLevels.get(id) ??
             (target.className?.includes("native-class-feature-level") ? Number(target.getAttribute("data-class-level")) : undefined);
         if (level !== undefined) {
@@ -651,14 +702,14 @@ export function renderNativeClass(rule, {
         }
         revealFragment(fragment);
     }, true);
-    if (returnState.restored) queueMicrotask(returnState.restore);
-    else if (typeof window !== "undefined" && window.location?.hash?.startsWith("#native-class-")) {
+    if (typeof window !== "undefined" && window.location?.hash?.startsWith("#native-class-")) {
         try {
             const requested = decodeURIComponent(window.location.hash.slice(1));
             queueMicrotask(() => revealFragment(requested));
         } catch { /* Invalid fragment is not a class reference. */ }
     }
+    if (returnState.restored) queueMicrotask(returnState.restore);
     const other = presentation ? null : renderOther(definition, renderValue);
-    if (other) root.append(other);
+    if (other) overview.append(other);
     return root;
 }

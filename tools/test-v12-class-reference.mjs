@@ -71,6 +71,13 @@ async function open(id) {
 }
 await open(bardId);
 await wait(() => mount.querySelectorAll(".native-class-choice-directory li").length === 16);
+assert.equal(mount.querySelector("#native-class-overview").hidden, false);
+assert.equal(mount.querySelector("#native-class-customization").hidden, true);
+const categoryLink = [...mount.querySelectorAll(".native-class-navigation a")].find(link => link.textContent === "Artistic Expressions");
+assert.ok(categoryLink);
+categoryLink.click();
+assert.equal(mount.querySelector("#native-class-overview").hidden, true);
+assert.equal(mount.querySelector("#native-class-customization").hidden, false);
 assert.match(mount.textContent, /Authored Expression 0/);
 const search = mount.querySelector('.native-class-choice-directory').parentElement.querySelector('input[type="search"]');
 assert.ok(search);
