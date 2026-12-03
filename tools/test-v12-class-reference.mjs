@@ -87,6 +87,8 @@ async function fixtureOperation(name, args) {
             } : id === expression(16).id || id === specialty(0).id ? {
                 title: "Core supplied calculated reference", description: "Hypothetical fixture only",
                 controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false },
+                    {key:"technique",label:"Hypothetical technique",kind:"boolean",value:false,disabled:level<9,
+                     help:"Available for hypothetical preview at Bard level 9."},
                     { key: "batchFlavor", label: "Example selection", kind: "choice", value: inputs.batchFlavor ?? 1,
                         options: [{ value: 1, label: "First option from API" }, { value: 8, label: "Second option from API" }], group: "Advanced controls" }],
                 facts: [{ label: "Core supplied result", value: "Result from API for " + level }],
@@ -308,11 +310,18 @@ assert.ok(preview.matches(".native-class-option-reference > .native-class-calcul
 assert.ok(preview.compareDocumentPosition(
     [...mount.querySelectorAll(".native-class-option-rules")].find(n=>n.textContent.includes("Activities and effects"))) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
 const control = preview.querySelector('input[data-preview-input="level"]');
+assert.equal(document.getElementById(control.getAttribute("aria-labelledby")).textContent,"Example level");
+const locked=preview.querySelector('[data-preview-input="technique"]');
+assert.equal(locked.disabled,true);
+assert.match(document.getElementById(locked.getAttribute("aria-describedby")).textContent,/Bard level 9/);
 control.value = "9";
 control.dispatchEvent(new Event("change", { bubbles: true }));
 assert.equal(preview.querySelector(".native-class-preview-results").hidden, true);
+assert.match(preview.querySelector("[role=status]").textContent,/Recalculating/);
+assert.equal(locked.disabled,true);
 await wait(() => preview.textContent.includes("Result from API for 9"));
 assert.equal(preview.querySelector(".native-class-preview-results").hidden, false);
+assert.equal(preview.querySelector('[data-preview-input="technique"]').disabled,false);
 assert.ok(reads.some(read => read.preview === expression(16).id && read.inputs.level === 9));
 assert.match(preview.textContent, /Current authored output/);
 assert.match(preview.querySelector(".native-class-preview-card").textContent, /Magnitude from API 9/);

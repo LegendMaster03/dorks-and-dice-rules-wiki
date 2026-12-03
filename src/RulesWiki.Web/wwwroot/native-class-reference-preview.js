@@ -5,6 +5,13 @@ import { decorateBatchPreview } from "./native-class-preview-layout.js";
 const text = value => typeof value === "string";
 const finite = value => typeof value === "number" && Number.isFinite(value);
 const key = /^[a-z][a-zA-Z0-9]{0,39}$/;
+let previewSequence = 0;
+const outcomeLabels = {
+    "capacity-eligible": "Fits available capacity",
+    "dimension-limit": "Exceeds maximum dimension",
+    "insufficient-capacity": "Exceeds available capacity"
+};
+const displayOutcome = value => Object.hasOwn(outcomeLabels,value) ? outcomeLabels[value] : value;
 const validFacts = facts => Array.isArray(facts) && facts.length <= 100 &&
     facts.every(f => f && text(f.label) && text(f.value));
 const optionalList = (items, limit, validate) => items == null ||
@@ -15,6 +22,7 @@ function validPreview(value) {
         new Set(value.controls.map(c => c?.key)).size === value.controls.length &&
         value.controls.every(c => c && key.test(c.key) && text(c.label) &&
             (c.disabled === undefined || typeof c.disabled === "boolean") && (c.group == null || text(c.group)) &&
+            (c.help == null || text(c.help)) &&
             (c.kind === "boolean" ? typeof c.value === "boolean" :
                 c.kind === "choice" ? finite(c.value) && Array.isArray(c.options) && c.options.length > 0 &&
                     c.options.length <= 100 && c.options.every(o => o && finite(o.value) && text(o.label)) &&
@@ -54,11 +62,17 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
     const status = element("p", "", { role: "status", "aria-live": "polite", class: "native-class-help" });
     const content = element("div");
     section.append(status, content);
+    const prefix = "class-preview-" + (++previewSequence) + "-";
     let revision = 0;
     let lastInputs = {};
     async function load(inputs) {
         const request = ++revision;
-        status.textContent = "Loading current Core reference…";
+        status.textContent = "Recalculating current Core reference…";
+        for (const input of content.querySelectorAll("[data-preview-input]")) {
+            // The old availability state is no longer current. Prevent
+            // dependent selections until the new authoritative response.
+            if (input.type === "checkbox" || input.tagName === "SELECT") input.disabled = true;
+        }
         section.setAttribute("aria-busy", "true");
         // Keep input controls available, but never present old results as if
         // they applied to newly changed inputs.
@@ -89,8 +103,13 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             const controlElements = new Map();
             for (const control of value.controls) {
                 const label = element("label", undefined, { class: "native-class-preview-control" });
-                label.append(element("span", control.label));
-                const input = element(control.kind === "choice" ? "select" : "input", undefined, { "data-preview-input": control.key });
+                const inputId = prefix + control.key;
+                const nameId = inputId + "-label";
+                label.setAttribute("for",inputId);
+                label.append(element("span", control.label,{id:nameId}));
+                const input = element(control.kind === "choice" ? "select" : "input", undefined, {
+                    id:inputId, "data-preview-input": control.key, "aria-labelledby":nameId
+                });
                 if (control.kind === "choice") {
                     for (const choice of control.options)
                         input.append(element("option", choice.label, { value: choice.value }));
@@ -106,7 +125,7 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                     input.max = String(control.max);
                     input.step = String(control.step);
                     input.value = String(control.value);
-                    const output = element("output", String(control.value));
+                    const output = element("output", String(control.value), {for:inputId,"aria-hidden":"true"});
                     label.append(output);
                     input.addEventListener("input", () => { output.textContent = input.value; });
                 }
@@ -122,6 +141,13 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                     load(lastInputs);
                 });
                 label.append(input);
+                if(control.help || control.disabled) {
+                    const help = element("small",control.help || "Not available for the current inputs.", {
+                        id:inputId+"-help",class:"native-class-preview-control-help"
+                    });
+                    input.setAttribute("aria-describedby",help.id);
+                    label.append(help);
+                }
                 controlElements.set(control.key,label);
                 if (control.group) {
                     if (!groupedControls.has(control.group)) {
@@ -140,7 +166,8 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             const facts = element("dl", undefined, { class: "native-class-preview-facts" });
             for (const fact of value.facts) {
                 const item = element("div");
-                item.append(element("dt", fact.label), element("dd", fact.value));
+                item.append(element("dt", fact.label), element("dd", fact.label === "Geometry result" ? displayOutcome(fact.value) : fact.value,
+                    fact.label === "Geometry result" ? {"data-source-value":fact.value} : {}));
                 facts.append(item);
             }
             const projected = projectTables ? await projectTables(value.tables) : value.tables;
@@ -154,7 +181,9 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                 const body = element("tbody");
                 for (const row of table.rows) {
                     const tr = element("tr");
-                    row.forEach((cell, index) => tr.append(element(index === 0 ? "th" : "td", cell, index === 0 ? { scope: "row" } : {})));
+                    row.forEach((cell, index) => tr.append(element(index === 0 ? "th" : "td",
+                        table.columns[index] === "Geometry result" ? displayOutcome(cell) : cell,
+                        index === 0 ? { scope: "row" } : table.columns[index] === "Geometry result" ? {"data-source-value":cell} : {})));
                     body.append(tr);
                 }
                 grid.append(element("caption", table.title), head, body);
@@ -208,7 +237,7 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
                     box.style.setProperty("--envelope-depth", (size.depth / max * 12) + "px");
                     art.append(box);
                     item.append(art, element("strong", size.label), element("small", size.width + " × " + size.height + " × " + size.depth + " " + size.unit),
-                        element("small", size.requiredCapacity), element("span", size.status.replace(/-/g, " "), { class: "native-class-envelope-status" }));
+                        element("small", size.requiredCapacity), element("span", displayOutcome(size.status), { class: "native-class-envelope-status", "data-source-value":size.status }));
                     grid.append(item);
                 }
                 region.append(grid);
@@ -224,7 +253,7 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             results.append(facts, ...meters, ...sizes, ...groups.filter(g=>g!==batch), ...(tablesFirst ? [...tables, ...charts] : [...charts, ...tables]));
             if(batch) content.replaceChildren(heading, description, controls, ...disclosures, batch, results);
             else content.replaceChildren(heading, description, controls, ...disclosures, results);
-            if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
+            if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey && !input.disabled)?.focus();
             status.textContent = "";
         } catch {
             if (request !== revision || !section.isConnected) return;

@@ -623,13 +623,19 @@ selectors[2].value = "eligible";
 selectors[2].dispatch("change");
 assert.deepEqual(filterRows.filter(el => !el.hidden).map(el => el.attrs["data-option-id"]),
     ["invocation.example.general", "invocation.example.chain", "invocation.example.novice"]);
-selectors[2].value = "generic";
-selectors[2].dispatch("change");
+selectors[1].value = "none";
+selectors[1].dispatch("change");
+assert.equal(selectors[2].disabled,true);
+assert.equal(selectors[2].value,"only");
 assert.deepEqual(filterRows.filter(el => !el.hidden).map(el => el.attrs["data-option-id"]),
     ["invocation.example.general", "invocation.example.novice"]);
 selectors[1].value = "none";
 selectors[1].dispatch("change");
 assert.equal(filterRows.filter(el => !el.hidden).length, 2);
+selectors[1].value = "";
+selectors[1].dispatch("change");
+assert.equal(filterRows.filter(el => !el.hidden).length,4);
+assert.equal(selectors[2].disabled,true);
 console.log("Reference interactions: progression feature reveal, explicit preset choices, and prerequisite filters OK");
 console.log("Visual remediation: compact traits, hierarchy, progression disclosure, direct feature navigation, and option pagination OK");
 
