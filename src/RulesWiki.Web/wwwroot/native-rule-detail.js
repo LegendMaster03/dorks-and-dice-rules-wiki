@@ -1,4 +1,5 @@
 import { renderClassOptionContent, installClassReferenceStyles } from "./native-class-option-detail.js";
+import { renderNestedClassOptions } from "./native-class-customization.js";
 import { renderNativeClass } from "./native-class-detail.js";
 import { renderNativeMonster } from "./native-monster-detail.js";
 import { renderConditionDefinition } from "./condition-detail.js";
@@ -111,7 +112,7 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
         attributes: { href: backToClass.href } }));
     const article = element("article", { className: "rules-core-effective-rule card card-body mb-3" },
         element("h2", { className: "h3", text: rule.name }));
-    const classOption = ["patron", "pact", "invocation"].includes(rule.kind);
+    const classOption = ["patron", "pact", "invocation", "artistic-expression", "artistic-technique"].includes(rule.kind);
     if (classOption) {
         installClassReferenceStyles();
         article.classList.add("rules-wiki-native-class-article");
@@ -119,8 +120,17 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             browserFilters: { ...app.browserFilters, query: "", sourceCode: "", overridesOnly: false, fieldFilters: {} },
             browserSort: { key: null, direction: "asc" }
         }, `/rules/${encodeURIComponent(id)}`) : `/rules/${encodeURIComponent(id)}`;
-        article.replaceChildren(element("div", { className: "native-class-reference native-class-option-page" },
-            renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule })));
+        const page = element("div", { className: "native-class-reference native-class-option-page" },
+            renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule }));
+        if (reader && (rule.kind === "artistic-expression" || rule.kind === "pact")) {
+            const nested = rule.kind === "artistic-expression"
+                ? { title: "Artistic Techniques", category: "artistic-technique", ownerId: rule.id, ownerField: "parentExpression" }
+                : { title: "Pact-specific Invocations", category: "invocation", ownerId: source.parentClass ?? source.definition?.parentClass,
+                    ownerField: "parentClass", filter: option => option.requiredPact === rule.id };
+            if (nested.ownerId) page.append(renderNestedClassOptions(nested, { node: element, renderValue: renderNativeValue,
+                hrefForRule, searchRules: filters => reader.search(filters), getRule: id => reader.resolve(id), fingerprint: detail.fingerprint }));
+        }
+        article.replaceChildren(page);
     } else if (rule.kind === "monster") {
         // Preserve the existing native monster renderer on Wiki main.
         // Monster content remains owned by its specialized stat-block view.

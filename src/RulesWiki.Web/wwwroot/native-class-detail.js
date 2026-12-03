@@ -12,7 +12,7 @@ const EXCLUDED_PROGRESS_COLUMNS = new Set([
     // Named milestone arrays are rendered dynamically, not as Warlock-specific columns.
 ]);
 const CORE_FIELDS = [
-    ["Hit Die", "hitDie"], ["Spellcasting ability", "spellcastingAbility"],
+    ["Hit Die", "hitDie"], ["Spellcasting ability", "spellcastingAbility"], ["Attack progression", "attackProgression"],
     ["Saving throws", "savingThrowProficiencies"], ["Armor training", "armorProficiencies"],
     ["Weapon training", "weaponProficiencies"], ["Skill choices", "skillChoices"]
 ];
@@ -113,13 +113,15 @@ function renderSummary(definition, presentation, renderValue) {
             node("dt", { text: field.label }), node("dd", {}, field.label === "Hit Die" ? valueLabel(field.value) : renderValue(field.value))));
         return section("native-class-traits", "Class traits", grid);
     }
-    const traits = CORE_FIELDS.filter(([, key]) => definition[key] !== undefined && definition[key] !== null);
+    const traits = CORE_FIELDS.filter(([, key]) => (definition[key] !== undefined && definition[key] !== null)
+        || (key === "spellcastingAbility" && definition.spellcasting?.ability));
     const summary = section("native-class-traits", "Class traits");
     const grid = node("dl", { className: "native-class-traits" });
     for (const [heading, key] of traits) {
-        const choices = definition[key];
+        const choices = definition[key] ?? (key === "spellcastingAbility" ? definition.spellcasting?.ability : undefined);
         const count = choices?.count ?? choices?.choose;
-        const value = key === "skillChoices" && Number.isInteger(count) && Array.isArray(choices?.from)
+        const value = key === "skillChoices" && Number.isInteger(count) && typeof choices?.from === "string"
+            ? `Choose ${count} from ${choices.from}` : key === "skillChoices" && Number.isInteger(count) && Array.isArray(choices?.from)
             ? `Choose ${count} from ${choices.from.map(skill => {
                 const identity = String(skill);
                 return label(identity.startsWith("skill.") ? identity.slice(6) : identity);

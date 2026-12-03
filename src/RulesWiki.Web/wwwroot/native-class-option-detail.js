@@ -53,8 +53,20 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     else if (definition.parentClass && hrefForRule) fact("parentClass", "Class",
         node("a", { text: referenceName(definition.parentClass),
             attributes: { href: hrefForRule(definition.parentClass) } }));
-    for (const key of ["availableAtWarlockLevel", "minimumWarlockLevel", "availableAtClassLevel", "minimumClassLevel", "minimumLevel"]) {
-        if (Number.isInteger(definition[key])) fact(key, key.includes("Warlock") ? "Warlock level" : "Class level", `${definition[key]}+`);
+    for (const key of ["availableAtWarlockLevel", "minimumWarlockLevel", "minimumBardLevel", "availableAtClassLevel", "minimumClassLevel", "minimumLevel"]) {
+        if (Number.isInteger(definition[key])) fact(key, key.includes("Warlock") ? "Warlock level" : key.includes("Bard") ? "Bard level" : "Class level", `${definition[key]}+`);
+    }
+    if (definition.parentExpression && hrefForRule) fact("parentExpression", "Artistic Expression",
+        node("a", { text: referenceName(definition.parentExpression), attributes: { href: hrefForRule(definition.parentExpression) } }));
+    if (definition.training?.id && hrefForRule) {
+        fact("training", "Associated training", node("a", { text: referenceName(definition.training.id),
+            attributes: { href: hrefForRule(definition.training.id) } }));
+        // The entire grant remains available for inspection below.
+        handled.delete("training");
+    }
+    if (Array.isArray(definition.castingMethodGrant?.methods)) {
+        fact("castingMethodGrant", "Casting Method", definition.castingMethodGrant.methods.map(titleCase).join(", "));
+        handled.delete("castingMethodGrant");
     }
     if (definition.requiredPact) fact("requiredPact", "Requires Pact", hrefForRule
         ? node("a", { text: referenceName(definition.requiredPact), attributes: { href: hrefForRule(definition.requiredPact) } })
@@ -69,6 +81,20 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     if (typeof definition.description === "string") root.append(...ruleParagraphs(
         definition.description, node, "native-class-option-description"));
 
+    if (definition.prerequisite !== undefined) {
+        handled.add("prerequisite");
+        root.append(node("section", { className: "native-class-option-rules" },
+            node(sectionHeading, { text: "Prerequisites" }), renderValue(definition.prerequisite)));
+    }
+    if (Array.isArray(definition.actionPresentations)) {
+        handled.add("actionPresentations");
+        root.append(node("section", { className: "native-class-option-rules" },
+            node(sectionHeading, { text: "Activities and effects" }),
+            ...definition.actionPresentations.map(activity => node("section", { className: "native-class-option-feature" },
+                node(featureHeading, { text: activity.name ?? activity.id }),
+                ...(typeof activity.description === "string" ? ruleParagraphs(activity.description, node) : []),
+                renderValue(Object.fromEntries(Object.entries(activity).filter(([key]) => !["name", "description"].includes(key))))))));
+    }
     for (const [key, value] of Object.entries(definition)) {
         const improvement = /^deepenedAtLevel(\d+)$/.exec(key);
         if (!improvement || typeof value !== "string") continue;

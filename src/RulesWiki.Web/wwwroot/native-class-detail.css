@@ -562,3 +562,26 @@
 .native-class-reference .native-class-section > section { margin-block: 1rem; }
 .native-class-reference .native-class-trait dd { min-width: 0; overflow-wrap: anywhere; }
 .native-class-reference .native-class-section li > .native-class-rule-link { text-transform: none; }
+
+/* V12 shared choice directory; no authored game data in styles. */
+.native-class-choice-directory {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+}
+.native-class-choice-directory > li { display: flex; min-width: 0; }
+.native-class-choice-directory .native-class-option-overview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    flex: 1;
+    min-width: 0;
+}
+.native-class-choice-directory .native-class-option-overview .native-class-rule-link {
+    margin-top: auto;
+    margin-bottom: 0;
+}
+.native-class-choice-directory > li[hidden] { display: none; }
+@container (max-width: 540px) {
+    .native-class-choice-directory { grid-template-columns: minmax(0, 1fr); }
+}
