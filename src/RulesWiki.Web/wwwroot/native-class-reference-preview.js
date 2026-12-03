@@ -196,6 +196,7 @@ export function renderClassReferencePreview(reader, ruleId, { projectTables = nu
             const disclosures = [...groupedControls.values()].map(group => group.disclosure);
             const facts = element("dl", undefined, { class: "native-class-preview-facts" });
             for (const fact of value.facts) {
+                if (value.availabilityMessage && (fact.label === "Availability" || fact.value === "Not yet available")) continue;
                 const item = element("div");
                 item.append(element("dt", fact.label), element("dd", fact.label === "Geometry result" ? displayOutcome(fact.value) : fact.value,
                     fact.label === "Geometry result" ? {"data-source-value":fact.value} : {}));

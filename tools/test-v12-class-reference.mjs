@@ -75,7 +75,14 @@ async function fixtureOperation(name, args) {
         const options = [{value:37,label:"Sweet"},{value:83,label:"Bitter"}];
         const assignments=[inputs.portion0??37,inputs.portion1??83];
         return { contractVersion: 1, rulesetId, fingerprint, ruleId: id,
-            preview: batchFixture ? {
+            preview: id === "artistic-expression.test.presentation" ? {
+                title:"Presentation fixture",description:"Calculated reference",controls:[{key:"level",label:"Class level",kind:"number",value:level,min:1,max:20,step:1}],
+                availabilityMessage: level===2 ? "Available at Example level 7." : null,
+                facts:[{label:"Uses",value:level===2?"Not yet available":"3"},{label:"Recovery",value:"Long Rest"}],
+                tables:[{title:"Exact fixture presets",columns:["Size","Area"],rows:[["Small","9"]],detailOnly:true}],
+                groups:[{title:"Calculated activities",cards:[{title:"Activity heading from Core",activityId:"test-shared",
+                    description:"Duplicated prose from projection",facts:[{label:"Magnitude",value:"Returned "+level}]}]}]
+            } : batchFixture ? {
                 title:"Batch fixture",description:"Core-only assignments",facts:[],tables:[],
                 controls:assignments.map((v,i)=>({key:"portion"+i,label:"Portion "+(i+1),kind:"choice",value:v,options,group:"Individual portion flavors"})),
                 groups:[{title:"Magical flavors",cards:options.map(o=>({title:o.label,facts:[{label:"Effect",value:"Authored "+o.label}]}))},
@@ -438,5 +445,33 @@ await open("artistic-specialization.bard.cubism");
 assert.ok(mount.querySelector("h2 .symbol-cube"));
 await open(expression(1).id);
 assert.ok(mount.querySelector("h2 .symbol-reference"),"Unknown option has neutral icon");
+// Additive reference presentation fields are consumed without inferring
+// activity membership from the title or calculating availability in the Wiki.
+add({id:"artistic-expression.test.presentation",kind:"artistic-expression",name:"Presentation fixture",parentClass:bardId,
+    description:"Authored expression",actionPresentations:[
+        {id:"test-shared",name:"Authored shared activity",description:"Authoritative activity prose",actionType:"action"},
+        {id:"other",name:"Other activity",description:"Standalone fallback",actionType:"other"}
+    ]});
+await open("artistic-expression.test.presentation",true);
+await wait(()=>mount.querySelector(".native-class-reference-availability"));
+assert.equal(mount.querySelector(".native-class-reference-availability").textContent,"Available at Example level 7.");
+assert.equal(mount.querySelector(".native-class-reference-future").open,false);
+assert.equal(mount.querySelector('[data-reference-activity="test-shared"]').hidden,false);
+const presentationLevel=mount.querySelector('[data-preview-input="level"]');
+presentationLevel.value="7";
+presentationLevel.dispatchEvent(new Event("change",{bubbles:true}));
+await wait(()=>mount.querySelector('[data-reference-activity="test-shared"]').hidden);
+assert.equal(mount.querySelector(".native-class-reference-availability"),null);
+assert.match(mount.querySelector(".native-class-preview-card").textContent,/Authoritative activity prose.*Returned 7/s);
+assert.doesNotMatch(mount.querySelector(".native-class-preview-card").textContent,/Duplicated prose/);
+assert.equal(mount.querySelector('[data-reference-activity="other"]').hidden,false);
+const exact=mount.querySelector(".native-class-reference-table-detail");
+assert.equal(exact.open,false);
+assert.match(exact.textContent,/Exact data: Exact fixture presets/);
+exact.open=true;
+const nextLevel=mount.querySelector('[data-preview-input="level"]');
+nextLevel.value="8";nextLevel.dispatchEvent(new Event("change",{bubbles:true}));
+await wait(()=>mount.querySelector(".native-class-preview-card")?.textContent.includes("Returned 8"));
+assert.equal(mount.querySelector(".native-class-reference-table-detail").open,true);
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();
