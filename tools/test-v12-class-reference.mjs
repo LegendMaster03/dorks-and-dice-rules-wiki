@@ -292,6 +292,9 @@ assert.equal(reads.some(read => read.preview), false);
 await open(expression(16).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
 const preview = mount.querySelector(".native-class-calculated-reference");
+assert.ok(preview.matches(".native-class-option-reference > .native-class-calculated-reference"));
+assert.ok(preview.compareDocumentPosition(
+    [...mount.querySelectorAll(".native-class-option-rules")].find(n=>n.textContent.includes("Activities and effects"))) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
 const control = preview.querySelector('input[data-preview-input="level"]');
 control.value = "9";
 control.dispatchEvent(new Event("change", { bubbles: true }));
@@ -307,7 +310,7 @@ assert.doesNotMatch(preview.textContent, /Magnitude from API 2/);
 assert.ok(preview.querySelector('.native-class-progression-chart circle[data-level="9"][data-value="10"]'));
 assert.equal(preview.querySelector(".native-class-preview-size").getAttribute("data-geometry-eligible"), "true");
 const advanced = preview.querySelector("details[data-preview-group]");
-advanced.open = true;
+assert.equal(advanced.open,true, "Choice controls default to visible");
 const choice = advanced.querySelector("select");
 choice.value = "8";
 choice.dispatchEvent(new Event("change", { bubbles: true }));

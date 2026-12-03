@@ -118,7 +118,9 @@ export function renderClassReferencePreview(reader, ruleId) {
                 if (control.group) {
                     if (!groupedControls.has(control.group)) {
                         const disclosure = element("details", undefined, { class: "native-class-preview-control-group", "data-preview-group": control.group });
-                        disclosure.open = groupStates.get(control.group) ?? false;
+                        // Choice groups contain primary selectors; numeric
+                        // geometry and other advanced inputs remain collapsed.
+                        disclosure.open = groupStates.get(control.group) ?? (control.kind === "choice");
                         const body = element("div", undefined, { class: "native-class-preview-controls" });
                         disclosure.append(element("summary", control.group), body);
                         groupedControls.set(control.group, { disclosure, body });

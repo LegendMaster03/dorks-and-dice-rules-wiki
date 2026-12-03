@@ -122,13 +122,12 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             browserFilters: { ...app.browserFilters, query: "", sourceCode: "", overridesOnly: false, fieldFilters: {} },
             browserSort: { key: null, direction: "asc" }
         }, `/rules/${encodeURIComponent(id)}`) : `/rules/${encodeURIComponent(id)}`;
+        // Place the Core projection beside its related rules rather than
+        // after the complete option content and technical source disclosure.
+        const preview = renderClassReferencePreview(reader, rule.id);
         const page = element("div", { className: "native-class-reference native-class-option-page" },
             renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule,
-                getRule: reader ? id => reader.resolve(id) : null, fingerprint: detail.fingerprint }));
-        // The current Core response determines whether this rule has a
-        // calculated reference. New supported option records need no UI changes.
-        const preview = renderClassReferencePreview(reader, rule.id);
-        if (preview) page.append(preview);
+                getRule: reader ? id => reader.resolve(id) : null, fingerprint: detail.fingerprint, preview }));
         if (reader && (rule.kind === "artistic-expression" || rule.kind === "pact")) {
             const nested = rule.kind === "artistic-expression"
                 ? [
