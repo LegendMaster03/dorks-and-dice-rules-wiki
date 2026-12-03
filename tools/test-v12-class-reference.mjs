@@ -108,6 +108,8 @@ const featureSchedule = mount.querySelector(".native-class-option-progression");
 assert.ok(featureSchedule, "Expression has its own ordinary feature progression");
 assert.deepEqual([...featureSchedule.querySelectorAll("tbody th")].map(th => Number(th.textContent)), [1, 4, 8, 12]);
 assert.equal(featureSchedule.querySelectorAll('a[href="/rules/' + expressionFeatureId + '"]').length, 2);
+await wait(() => featureSchedule.textContent.includes("Authored linked feature"));
+assert.match(mount.querySelector(".native-class-linked-features").textContent, /Feature detail supplied by the catalog/);
 assert.match(mount.textContent, /Granted by the Expression at this level/);
 assert.equal(featureSchedule.querySelectorAll("[data-option-id]").length, 0);
 assert.equal(mount.querySelector('[data-option-id="' + expressionFeatureId + '"]'), null,
@@ -128,6 +130,10 @@ const specialty = (i, parentExpression, selectable) => ({
     rulesStatus: selectable ? "selected-for-playtest" : "design-pending"
 });
 add(specialty(0, expression(1).id, true));
+const specialtyFeatureId = "artistic-specialization-feature.test.linked";
+add({ id: specialtyFeatureId, kind: "artistic-specialization-feature", name: "Authored specialty feature",
+    parentSpecialization: specialty(0).id, minimumBardLevel: 6, description: "Authoritative feature content." });
+records.get(specialty(0).id).progression[1].featureIds = [specialtyFeatureId];
 add(specialty(1, expression(1).id, false));
 add(specialty(2, expression(2).id, true));
 add(specialty(3, expression(1).id, true)); // unreferenced: not in directory
@@ -143,6 +149,12 @@ await open(specialty(0).id);
 assert.equal(mount.querySelector("h2").textContent, specialty(0).name);
 assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [3,6]);
 assert.match(mount.textContent, /Improved specialty/);
+await wait(() => mount.querySelector(".native-class-option-progression").textContent.includes("Authored specialty feature"));
+assert.match(mount.querySelector(".native-class-linked-features").textContent, /Authoritative feature content/);
+await open(specialtyFeatureId);
+assert.equal(mount.querySelector("h2").textContent, "Authored specialty feature");
+assert.ok(mount.querySelector('a[href="/rules/' + specialty(0).id + '"]'));
+await open(specialty(0).id);
 assert.ok(mount.querySelector('a[href="/rules/' + expression(1).id + '"]'));
 await open(specialty(1).id);
 assert.match(mount.textContent, /Not selectable/);
@@ -155,7 +167,10 @@ add({ ...expression(16), features: [{ level: 11, name: "Revised ordinary feature
 records.get(systemId).expressionIds = [...ids.slice(1), expression(16).id];
 records.get(systemId).techniqueSelectionLevels = [10,14,18];
 records.get(systemId).specializationProgressionLevels = [3,6];
-records.get(specialty(0).id).progression = [{ bardLevel: 7, description: "Revised specialty advancement" }];
+records.get(specialty(0).id).progression = [{ bardLevel: 7, description: "Revised specialty advancement", featureIds: [specialtyFeatureId] }];
+records.get(specialtyFeatureId).minimumBardLevel = 7;
+records.get(specialtyFeatureId).name = "Renamed feature from Core";
+records.get(specialtyFeatureId).description = "Updated authored feature content.";
 records.get(expression(1).id).specializationIds = [specialty(0).id];
 records.delete(specialty(1).id);
 records.delete(expression(0).id);
@@ -165,6 +180,11 @@ await assert.rejects(() => staleReader.resolve(expression(1).id));
 await open(bardId);
 await wait(() => mount.querySelector('[data-option-id="' + expression(16).id + '"]'));
 assert.equal(mount.querySelector('[data-option-id="' + expression(0).id + '"]'), null);
+await wait(() => mount.querySelector('[data-artistic-schedule="techniqueSelectionLevels"][data-level="10"]'));
+mount.querySelector('button[data-progression-view="artistic"]').click();
+assert.equal(mount.querySelector(".native-class-artistic-progression").hidden, false);
+assert.equal(mount.querySelector('[data-artistic-schedule="techniqueSelectionLevels"][data-level="10"]').textContent, "Scheduled");
+assert.equal(mount.querySelector('[data-artistic-schedule="specializationProgressionLevels"][data-level="6"]').textContent, "Scheduled");
 await open(expression(16).id);
 assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [11]);
 assert.match(mount.textContent, /Reclassified in the new snapshot/);
@@ -182,5 +202,8 @@ await open(specialty(0).id);
 assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [7]);
 assert.match(mount.textContent, /Revised specialty advancement/);
 assert.doesNotMatch(mount.textContent, /Improved specialty/);
+await wait(() => mount.querySelector(".native-class-option-progression").textContent.includes("Renamed feature from Core"));
+assert.match(mount.querySelector(".native-class-linked-features").textContent, /Updated authored feature content/);
+assert.doesNotMatch(mount.textContent, /Authoritative feature content/);
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();

@@ -34,12 +34,13 @@ export function normalizeClassOption(rule) {
 // and advancement shapes; do not derive grants from prerequisites or names.
 const nativeId = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 const validLevel = value => Number.isSafeInteger(value) && value > 0;
-function renderOptionProgression(definition, { node, hrefForRule, heading, handled }) {
+function renderOptionProgression(loaded, { node, hrefForRule, heading, handled, getRule, fingerprint, renderValue }) {
+    const { definition, kind } = loaded;
     const rows = new Map();
-    const add = (level, key, name, id = null) => {
+    const add = (level, key, name, id = null, expected = null) => {
         if (!rows.has(level)) rows.set(level, new Map());
         const entries = rows.get(level);
-        if (!entries.has(key)) entries.set(key, { name, id });
+        if (!entries.has(key)) entries.set(key, { name, id, expected });
     };
     const features = Array.isArray(definition.features) && definition.features.every(feature =>
         feature && typeof feature.name === "string" && validLevel(feature.level)) ? definition.features : [];
@@ -51,22 +52,62 @@ function renderOptionProgression(definition, { node, hrefForRule, heading, handl
     // advancement. Unknown fields remain in the complete source disclosure.
     const progression = definition.progression;
     const rowLevel = row => row.level ?? row.bardLevel;
+    const validIds = ids => Array.isArray(ids) && ids.every(id => typeof id === "string" && nativeId.test(id));
     const validProgression = Array.isArray(progression) && progression.length > 0 &&
         progression.every(row => row && validLevel(rowLevel(row)) &&
-            (typeof row.description === "string" || Array.isArray(row.featureGrants)) &&
-            (row.featureGrants === undefined || (Array.isArray(row.featureGrants) && row.featureGrants.every(id =>
-                typeof id === "string" && nativeId.test(id)))));
+            (typeof row.description === "string" || validIds(row.featureGrants) || validIds(row.featureIds)) &&
+            (row.featureGrants === undefined || validIds(row.featureGrants)) &&
+            (row.featureIds === undefined || validIds(row.featureIds)));
     if (validProgression) {
         for (const [index, row] of progression.entries()) {
             const level = rowLevel(row);
             if (!rows.has(level)) rows.set(level, new Map());
             if (row.description) add(level, "description:" + index, row.description);
-            for (const id of row.featureGrants ?? []) add(level, id, referenceName(id), id);
+            for (const id of row.featureGrants ?? []) add(level, id, id, id);
+            for (const id of row.featureIds ?? []) add(level, id, id, id, kind === "artistic-specialization"
+                ? { kind: "artistic-specialization-feature", parent: loaded.id, level } : null);
         }
-        if (progression.every(row => Object.keys(row).every(key => ["level", "bardLevel", "featureGrants", "description"].includes(key))))
+        if (progression.every(row => Object.keys(row).every(key => ["level", "bardLevel", "featureGrants", "featureIds", "description"].includes(key))))
             handled.add("progression");
     }
     if (!rows.size) return null;
+    const linked = [];
+    const pending = new Map();
+    const resolve = id => {
+        if (!pending.has(id)) pending.set(id, Promise.resolve().then(() => getRule(id)).then(envelope => {
+            if (envelope?.rule?.id !== id || (fingerprint && envelope.fingerprint !== fingerprint))
+                throw new Error("Reference identity or snapshot mismatch.");
+            return normalizeClassOption(envelope.rule);
+        }));
+        return pending.get(id);
+    };
+    const featureCell = ({ name, id, expected }, level) => {
+        if (!id || !hrefForRule) return node("span", { text: name });
+        const link = node("a", { text: name, attributes: { href: hrefForRule(id) } });
+        // Inline features already include their authoritative name and full rules.
+        // Independent feature records are resolved by exact ID, not by title casing.
+        if (name === id && typeof getRule === "function") {
+            const detail = node("section", { className: "native-class-linked-feature",
+                attributes: { "data-linked-feature-id": id, "data-class-level": level } },
+                node("p", { text: "Loading feature reference…" }));
+            linked.push(detail);
+            resolve(id).then(feature => {
+                if (expected && (feature.kind !== expected.kind ||
+                    feature.definition.parentSpecialization !== expected.parent ||
+                    feature.definition.minimumBardLevel !== expected.level))
+                    throw new Error("Feature does not belong to this progression occurrence.");
+                link.textContent = feature.name;
+                detail.replaceChildren(node("h4", { text: "Level " + level + " · " + feature.name }),
+                    renderClassOptionContent({ id: feature.id, name: feature.name, kind: feature.kind,
+                        definition: feature.definition }, { node, renderValue, hrefForRule, embedded: true }),
+                    node("a", { text: "Full feature reference", attributes: { href: hrefForRule(id) } }));
+            }).catch(() => {
+                link.textContent = id + " (reference unavailable)";
+                detail.replaceChildren(node("p", { text: "Feature reference unavailable: " + id }));
+            });
+        }
+        return link;
+    };
     const table = node("table", { className: "native-class-option-progression" },
         node("thead", {}, node("tr", {},
             node("th", { text: "Class level", attributes: { scope: "col" } }),
@@ -74,16 +115,15 @@ function renderOptionProgression(definition, { node, hrefForRule, heading, handl
         node("tbody", {}, ...[...rows.entries()].sort(([a], [b]) => a - b).map(([level, entries]) =>
             node("tr", {},
                 node("th", { text: level, attributes: { scope: "row" } }),
-                node("td", {}, ...(entries.size ? [...entries.values()].map(({name,id}) =>
-                    node("div", {}, id && hrefForRule
-                        ? node("a", { text: name, attributes: { href: hrefForRule(id) } })
-                        : node("span", { text: name }))) : [node("span", { text: "—" })]))))));
+                node("td", {}, ...(entries.size ? [...entries.values()].map(entry =>
+                    node("div", {}, featureCell(entry, level))) : [node("span", { text: "—" })]))))));
     return node("section", { className: "native-class-option-rules" },
-        node(heading, { text: "Feature progression" }), table);
+        node(heading, { text: "Feature progression" }), table,
+        ...(linked.length ? [node("div", { className: "native-class-linked-features" }, ...linked)] : []));
 }
 
 /** Render embedded and standalone class options from the same native record. */
-export function renderClassOptionContent(rule, { node, renderValue, hrefForRule, embedded = false }) {
+export function renderClassOptionContent(rule, { node, renderValue, hrefForRule, embedded = false, getRule = null, fingerprint = null }) {
     const loaded = normalizeClassOption(rule);
     const { definition: definition, kind } = loaded;
     const root = node("div", { className: "native-class-option-reference" });
@@ -111,6 +151,8 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     }
     if (definition.parentExpression && hrefForRule) fact("parentExpression", "Artistic Expression",
         node("a", { text: referenceName(definition.parentExpression), attributes: { href: hrefForRule(definition.parentExpression) } }));
+    if (definition.parentSpecialization && hrefForRule) fact("parentSpecialization", "Artistic Specialization",
+        node("a", { text: referenceName(definition.parentSpecialization), attributes: { href: hrefForRule(definition.parentSpecialization) } }));
     if (definition.training?.id && hrefForRule) {
         fact("training", "Associated training", node("a", { text: referenceName(definition.training.id),
             attributes: { href: hrefForRule(definition.training.id) } }));
@@ -159,7 +201,7 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
         root.append(node("section", { className: "native-class-option-improvement" },
             node(sectionHeading, { text: `Level ${improvement[1]} · Deepened Pact` }), ...ruleParagraphs(value, node)));
     }
-    const featureProgression = renderOptionProgression(definition, { node, hrefForRule, heading: sectionHeading, handled });
+    const featureProgression = renderOptionProgression(loaded, { node, hrefForRule, heading: sectionHeading, handled, getRule, fingerprint, renderValue });
     if (featureProgression) root.append(featureProgression);
     else if (kind === "artistic-specialization" && Array.isArray(definition.progression) && !definition.progression.length) {
         handled.add("progression");

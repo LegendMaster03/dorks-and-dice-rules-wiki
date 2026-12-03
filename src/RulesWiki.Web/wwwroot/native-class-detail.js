@@ -173,7 +173,45 @@ function relatedFeatureLinks(row, hrefForRule) {
 
 // Show each published level row as supplied; feature definitions are separate
 // records and must not be invented from names or table cells.
-function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation = null) {
+// The selection-system record owns these schedules. A milestone is an
+// opportunity or scheduled progression occurrence, not proof of eligibility.
+function renderArtisticProgression({ id, classId, getRule, fingerprint }, rows, hrefForRule) {
+    const section = node("section", { className: "native-class-artistic-progression" },
+        node("h4", { text: "Artistic progression" }));
+    const content = node("div", {}, node("p", { text: "Loading artistic advancement rules…" }));
+    section.append(content, node("a", { text: "Full artistic advancement rules", attributes: { href: hrefForRule(id) } }));
+    const fields = [["specializationProgressionLevels", "Specialization progression"],
+        ["techniqueSelectionLevels", "Technique selection opportunities"]];
+    Promise.resolve().then(() => getRule(id)).then(envelope => {
+        const record = envelope?.rule;
+        const source = record?.definition?.definition ?? record?.definition;
+        if (record?.id !== id || record.kind !== "rule" || source?.classId !== classId ||
+            (fingerprint && envelope.fingerprint !== fingerprint))
+            throw new Error("Artistic advancement record mismatch.");
+        const schedules = fields.filter(([key]) => Array.isArray(source[key]) &&
+            source[key].every(level => Number.isSafeInteger(level) && level > 0));
+        if (!schedules.length) {
+            content.replaceChildren(node("p", { text: "No structured artistic advancement schedule is currently published." }));
+            return;
+        }
+        const levels = [...new Set([...rows.map(row => row.level), ...schedules.flatMap(([key]) => source[key])])]
+            .sort((a,b) => a-b);
+        const table = node("table", { className: "native-class-option-progression" },
+            node("thead", {}, node("tr", {}, node("th", { text: "Class level", attributes: { scope: "col" } }),
+                ...schedules.map(([, title]) => node("th", { text: title, attributes: { scope: "col" } })))),
+            node("tbody", {}, ...levels.map(level => node("tr", {},
+                node("th", { text: level, attributes: { scope: "row" } }),
+                ...schedules.map(([key]) => node("td", { text: source[key].includes(level) ? "Scheduled" : "—",
+                    attributes: { "data-artistic-schedule": key, "data-level": level } }))))));
+        content.replaceChildren(...(typeof source.description === "string" ? ruleParagraphs(source.description, node) : []),
+            node("div", { className: "native-class-table-scroll", attributes: { role: "region", tabindex: "0",
+                "aria-label": "Artistic advancement schedule" } }, table),
+            node("p", { className: "native-class-help", text: "Selection and progression depend on the applicable Expression and published prerequisites." }));
+    }).catch(() => content.replaceChildren(node("p", { text: "Artistic advancement reference unavailable." })));
+    return section;
+}
+
+function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation = null, artisticSystem = null) {
     if (!rows.length) return { sectionNode: section("native-class-progression", "Class advancement",
         node("p", { text: "This class has no structured advancement table." })) };
     const keys = ["level", "featureGrants", ...PREFERRED_COLUMNS,
@@ -182,8 +220,9 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
             /Milestones$/.test(key) && Array.isArray(row[key]) && row[key].every(item => typeof item === "string"))))],
         ...scalarColumns(rows)];
     const slotsPublished = rows.some(row => Array.isArray(row.spellSlotsBySpellLevel));
-    const splitViews = !presentation && (slotsPublished || keys.some(key => isMagicColumn(key) &&
-        rows.some(row => row[key] !== undefined)));
+    const magicPublished = slotsPublished || keys.some(key => isMagicColumn(key) &&
+        rows.some(row => row[key] !== undefined));
+    const splitViews = !presentation && (magicPublished || artisticSystem);
     if (splitViews && slotsPublished) {
         const slotTiers = Math.max(0, ...rows.map(row =>
             Array.isArray(row.spellSlotsBySpellLevel) ? row.spellSlotsBySpellLevel.length : 0));
@@ -242,12 +281,18 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     const sectionNode = section("native-class-progression", "Class advancement",
         node("p", { className: "native-class-help", text: "Follow a feature link to read its rules. Additional progression statistics remain available below." }));
     const controls = node("div", { className: "native-class-controls" });
+    const artistic = artisticSystem ? renderArtisticProgression(artisticSystem, rows, hrefForRule) : null;
     if (splitViews) {
-        const modes = [["class", "Class & features"], ["magic", slotsPublished ? "Spellcasting" : "Pact Magic"], ["all", "Full table"]];
+        const modes = [["class", "Class & features"],
+            ...(artistic ? [["artistic", "Artistic progression"]] : []),
+            ...(magicPublished ? [["magic", slotsPublished ? "Spellcasting" : "Pact Magic"]] : []),
+            ["all", "Full table"]];
         const group = node("div", { className: "native-class-progression-tabs", attributes: { role: "group", "aria-label": "Progression view" } });
         const buttons = new Map();
         const apply = mode => {
             wrap.setAttribute("data-progression-view", mode);
+            wrap.hidden = mode === "artistic";
+            if (artistic) artistic.hidden = mode !== "artistic" && mode !== "all";
             for (const [value, button] of buttons) button.setAttribute("aria-pressed", String(value === mode));
             const visible = key => key === "level" || mode === "all" ||
                 (mode === "magic" ? isMagicColumn(key) : !isMagicColumn(key));
@@ -270,6 +315,7 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     }
     if (controls.children.length) sectionNode.append(controls);
     sectionNode.append(wrap);
+    if (artistic) sectionNode.append(artistic);
     if (splitViews && slotsPublished) sectionNode.append(node("p", { className: "native-class-help", text:
         "Spell slot progression by spell level uses the published class contribution. Slot columns show the spell level, not the character level." }));
     if (!splitViews && slotsPublished) {
@@ -562,7 +608,9 @@ export function renderNativeClass(rule, {
         return ruleRequests.get(id);
     });
     const features = renderFeatures(rows, inline, renderValue, hrefForRule, loadRule, firstLevel, registerLabel, presentation, lifecycle);
-    const progression = renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation);
+    const artisticSystem = loadRule && typeof definition.artisticExpressionRuleId === "string"
+        ? { id: definition.artisticExpressionRuleId, classId: rule.id, getRule: loadRule, fingerprint: catalogFingerprint } : null;
+    const progression = renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation, artisticSystem);
     // A progression link must reveal its destination before the browser follows
     // the fragment. Otherwise the anchor sits inside two closed <details> and
     // the click appears to do nothing. Keep the native anchor behavior intact.
@@ -586,6 +634,7 @@ export function renderNativeClass(rule, {
     });
     const customization = presentation ? null : renderClassCustomizations(definition, {
         node, renderValue, hrefForRule, getRule: loadRule, fallbackFields: CUSTOMIZATION_FIELDS,
+        classId: rule.id, fingerprint: catalogFingerprint,
         onOptionsRendered: () => queueMicrotask(returnState.restore),
         maximumClassLevel: rows.length ? rows.at(-1).level :
             (Array.isArray(definition.levelRange) ? definition.levelRange[1] : null),

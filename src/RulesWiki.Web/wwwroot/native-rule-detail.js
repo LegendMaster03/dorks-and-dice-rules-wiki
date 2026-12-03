@@ -112,7 +112,7 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
         attributes: { href: backToClass.href } }));
     const article = element("article", { className: "rules-core-effective-rule card card-body mb-3" },
         element("h2", { className: "h3", text: rule.name }));
-    const classOption = ["patron", "pact", "invocation", "artistic-expression", "artistic-specialization", "artistic-technique"].includes(rule.kind);
+    const classOption = ["patron", "pact", "invocation", "artistic-expression", "artistic-specialization", "artistic-specialization-feature", "artistic-technique"].includes(rule.kind);
     if (classOption) {
         installClassReferenceStyles();
         article.classList.add("rules-wiki-native-class-article");
@@ -121,7 +121,8 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             browserSort: { key: null, direction: "asc" }
         }, `/rules/${encodeURIComponent(id)}`) : `/rules/${encodeURIComponent(id)}`;
         const page = element("div", { className: "native-class-reference native-class-option-page" },
-            renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule }));
+            renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule,
+                getRule: reader ? id => reader.resolve(id) : null, fingerprint: detail.fingerprint }));
         if (reader && (rule.kind === "artistic-expression" || rule.kind === "pact")) {
             const nested = rule.kind === "artistic-expression"
                 ? [

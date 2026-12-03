@@ -543,6 +543,8 @@ function renderSystem(system, dependencies) {
                     properties.unlinkedOptions = source.options;
                 }
                 if (system.category === "artistic-expression") {
+                    if (loaded.kind !== "rule" || (dependencies.classId && source.classId !== dependencies.classId))
+                        throw new Error("Expression system does not belong to this class.");
                     if (!Array.isArray(source.expressionIds) || !source.expressionIds.every(id => typeof id === "string" && NATIVE_ID.test(id))
                         || typeof dependencies.discoverOptions !== "function") throw new Error("Expression catalog relationship unavailable.");
                     const allowed = new Set(source.expressionIds);
