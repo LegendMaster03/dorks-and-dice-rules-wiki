@@ -1,6 +1,26 @@
 // One presentation for independent class options and their embedded references.
 // Every mechanic comes from the native record; unknown fields remain accessible.
 const STYLE_ID = "rules-wiki-native-class-styles";
+// V14 decorative symbols. No membership, availability or mechanical
+// properties are inferred from this mapping; unfamiliar IDs are neutral.
+const OPTION_SYMBOLS = Object.freeze({
+    "pact.warlock.blade":"sword", "pact.warlock.chain":"chain",
+    "pact.warlock.tome":"book", "pact.warlock.talisman":"pendant",
+    "artistic-expression.bard.cooking":"pot",
+    "artistic-expression.bard.painting":"art",
+    "artistic-expression.bard.singing":"mic",
+    "artistic-specialization.bard.slow-cooking":"shield",
+    "artistic-specialization.bard.fast-food":"sword",
+    "artistic-specialization.bard.patisserie":"wand",
+    "artistic-specialization.bard.quadratura":"architecture",
+    "artistic-specialization.bard.cubism":"cube",
+    "artistic-specialization.bard.futurism":"motion",
+    "artistic-specialization.bard.thinner":"drop",
+    "artistic-specialization.bard.chanting":"music",
+    "artistic-specialization.bard.throat-singing":"mic",
+    "artistic-specialization.bard.a-cappella":"music"
+});
+export const classOptionSymbol = id => Object.hasOwn(OPTION_SYMBOLS,id) ? OPTION_SYMBOLS[id] : "reference";
 const titleCase = value => String(value).replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/[-_]/g, " ").replace(/\b\w/g, char => char.toUpperCase());
 const referenceName = id => titleCase(String(id).split(".").at(-1));
@@ -152,7 +172,9 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     if (!embedded) {
         root.append(node("header", { className: "native-class-header" },
             node("span", { className: "native-class-eyebrow", text: titleCase(kind || "Class option") }),
-            node("h2", { text: loaded.name })));
+            node("h2", { className:"native-class-option-title" },
+                node("span", {className:"native-class-choice-symbol symbol-"+classOptionSymbol(loaded.id),attributes:{"aria-hidden":"true"}}),
+                loaded.name)));
     }
     const facts = node("dl", { className: "native-class-option-facts" });
     const fact = (key, label, value) => {

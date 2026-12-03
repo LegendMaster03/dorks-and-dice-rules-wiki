@@ -398,5 +398,30 @@ await wait(()=>mount.querySelector(".native-class-prepared-batch .native-class-p
 assert.ok(reads.some(r=>r.preview==="artistic-expression.test.batch"&&r.inputs.portion0===83&&r.inputs.portion1===83));
 assert.equal(document.activeElement,mount.querySelector('.native-class-prepared-batch select[data-preview-input="portion0"]'));
 assert.equal(document.activeElement.disabled,false);
+// The V14 mapping is shared by directory cards and detail headings.
+const knownOptions = [
+    ["cooking","pot"],["painting","art"],["singing","mic"]
+];
+for(const [slug,symbol] of knownOptions) {
+    const id="artistic-expression.bard."+slug;
+    add({...expression(0),id,name:slug});
+    records.get(systemId).expressionIds.push(id);
+}
+await open(bardId);
+await wait(()=>mount.querySelector('[data-option-id="artistic-expression.bard.cooking"]'));
+for(const [slug,symbol] of knownOptions) {
+    const id="artistic-expression.bard."+slug;
+    assert.ok(mount.querySelector('[data-option-id="'+id+'"] .symbol-'+symbol));
+}
+for(const [slug,symbol] of knownOptions){
+    await open("artistic-expression.bard."+slug);
+    assert.ok(mount.querySelector("h2 .symbol-"+symbol));
+}
+add({id:"artistic-specialization.bard.cubism",kind:"artistic-specialization",name:"Cubism",
+    parentExpression:"artistic-expression.bard.painting",minimumBardLevel:3,description:"Authored"});
+await open("artistic-specialization.bard.cubism");
+assert.ok(mount.querySelector("h2 .symbol-cube"));
+await open(expression(1).id);
+assert.ok(mount.querySelector("h2 .symbol-reference"),"Unknown option has neutral icon");
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();
