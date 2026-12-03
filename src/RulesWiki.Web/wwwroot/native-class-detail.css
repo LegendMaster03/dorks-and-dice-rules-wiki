@@ -784,3 +784,15 @@
 .native-class-portion-icon[hidden], .native-class-portion dl[hidden], .native-class-preview-control-group[hidden] { display:none !important; }
 .native-class-flavor-effects .native-class-portion-icon { float:right; width:2.7rem; height:2.7rem; margin-left:.5rem; }
 @media(max-width:480px){ .native-class-portion-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* The content pane can be narrow even on a desktop display. */
+.native-class-preview-control { min-width:0; grid-template-columns:minmax(0,1fr) auto; }
+.native-class-preview-control span { overflow-wrap:anywhere; }
+.native-class-preview-size small { overflow-wrap:anywhere; }
+.native-class-portion .native-class-preview-control { grid-template-columns:minmax(0,1fr); }
+.native-class-portion .native-class-preview-control span { font-size:.78rem; }
+@container(max-width:480px) {
+    .native-class-portion-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .native-class-preview-size-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .native-class-feature-index-row { grid-template-columns:1fr; gap:.25rem; }
+}
