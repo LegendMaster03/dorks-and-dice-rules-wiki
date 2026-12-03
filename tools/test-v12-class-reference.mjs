@@ -15,6 +15,7 @@ const mount = document.querySelector("#reader");
 const rulesetId = "first-party-001";
 let fingerprint = "a".repeat(64);
 const bardId = "class.bard", systemId = "rule.bard-artistic-expressions";
+const baseFeatureId = "class-feature.test.arbitrary-identity";
 const expression = i => ({
     id: "artistic-expression.test.e" + i, kind: "artistic-expression",
     name: "Expression " + i, parentClass: bardId, minimumBardLevel: 1,
@@ -31,8 +32,10 @@ const add = record => records.set(record.id, record);
 const ids = Array.from({length: 16}, (_, i) => expression(i).id);
 add({ id: bardId, kind: "class", name: "Bard", definition: {
     description: "Authored Bard", artisticExpressionRuleId: systemId,
-    spellcasting: { ability: "charisma" }, progression: [{ level: 1, featureGrants: [] }]
+    spellcasting: { ability: "charisma" }, progression: [{ level: 1, featureGrants: [baseFeatureId] }]
 }});
+add({ id: baseFeatureId, kind: "class-feature", name: "Canonical base feature", parentClass: bardId,
+    description: "Base feature rules from the catalog." });
 add({ id: systemId, kind: "rule", name: "Artistic Expressions", classId: bardId, expressionIds: ids });
 for (let i = 0; i < ids.length; i++) add(expression(i));
 // Synthetic authored feature shapes exercise automatic Expression progression
@@ -110,6 +113,9 @@ await open(bardId);
 await wait(() => mount.querySelectorAll(".native-class-choice-directory li").length === 16);
 assert.equal(mount.querySelector("#native-class-overview").hidden, false);
 assert.equal(mount.querySelector("#native-class-customization").hidden, true);
+assert.equal(reads.some(read => read.detail === baseFeatureId), false, "Feature reads remain deferred on overview");
+mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
+await wait(() => mount.querySelector(".native-class-feature-short").textContent === "Canonical base feature");
 const categoryLink = [...mount.querySelectorAll(".native-class-navigation a")].find(link => link.textContent === "Artistic Expressions");
 assert.ok(categoryLink);
 categoryLink.click();
@@ -201,6 +207,7 @@ records.get(systemId).specializationProgressionLevels = [3,6];
 records.get(specialty(0).id).progression = [{ bardLevel: 7, description: "Revised specialty advancement", featureIds: [specialtyFeatureId] }];
 records.get(specialtyFeatureId).minimumBardLevel = 7;
 records.get(specialtyFeatureId).name = "Renamed feature from Core";
+records.get(baseFeatureId).name = "Revised canonical base feature";
 records.get(specialtyFeatureId).description = "Updated authored feature content.";
 records.get(expression(1).id).specializationIds = [specialty(0).id];
 records.delete(specialty(1).id);
@@ -212,6 +219,8 @@ await open(bardId);
 await wait(() => mount.querySelector('[data-option-id="' + expression(16).id + '"]'));
 assert.equal(mount.querySelector('[data-option-id="' + expression(0).id + '"]'), null);
 await wait(() => mount.querySelector('[data-artistic-schedule="techniqueSelectionLevels"][data-level="10"]'));
+mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
+await wait(() => mount.querySelector(".native-class-feature-short").textContent === "Revised canonical base feature");
 mount.querySelector('button[data-progression-view="artistic"]').click();
 assert.equal(mount.querySelector(".native-class-artistic-progression").hidden, false);
 assert.equal(mount.querySelector('[data-artistic-schedule="techniqueSelectionLevels"][data-level="10"]').textContent, "Scheduled");

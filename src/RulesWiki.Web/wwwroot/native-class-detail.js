@@ -592,6 +592,8 @@ export function renderNativeClass(rule, {
     const featureLabelNodes = new Map();
     const registerLabel = (id, element) => {
         if (presentation?.features.has(id)) element.textContent = presentation.features.get(id).name;
+        else if (inline.get(id)?.name) element.textContent = inline.get(id).name;
+        else if (catalogFingerprint && getRule && !presentation) element.textContent = "Loading feature…";
         if (!featureLabelNodes.has(id)) featureLabelNodes.set(id, []);
         featureLabelNodes.get(id).push(element);
     };
@@ -604,8 +606,9 @@ export function renderNativeClass(rule, {
                 if (catalogFingerprint && response?.fingerprint !== catalogFingerprint) {
                     throw new Error("The native ruleset changed while this class was open.");
                 }
-                // Resolve ID-derived fallback labels from authoritative metadata
-                // without fetching all features in advance.
+                // Resolve feature labels from the same snapshot as the class.
+                // The visible feature panels also hydrate these labels in
+                // bounded batches; opening a definition reuses the cached read.
                 if (response?.rule?.id === id && typeof response.rule.name === "string") {
                     for (const element of featureLabelNodes.get(id) ?? []) {
                         element.textContent = response.rule.name;
@@ -738,6 +741,25 @@ export function renderNativeClass(rule, {
         const id = group.getAttribute("id");
         if (id) localTargets.set(id, group);
     }
+    let featureNamesRequested = false;
+    const hydrateFeatureNames = async () => {
+        if (featureNamesRequested || !catalogFingerprint || !loadRule || presentation) return;
+        featureNamesRequested = true;
+        const ids = [...featureLabelNodes.keys()].filter(id => !inline.has(id));
+        for (let start = 0; start < ids.length; start += 6) {
+            if (!current()) return;
+            await Promise.all(ids.slice(start, start + 6).map(async id => {
+                try {
+                    const envelope = await loadRule(id);
+                    if (envelope?.rule?.id !== id || typeof envelope.rule.name !== "string" || !envelope.rule.name.trim())
+                        throw new Error("Invalid feature reference.");
+                } catch {
+                    if (!current()) return;
+                    for (const label of featureLabelNodes.get(id) ?? []) label.textContent = id + " (reference unavailable)";
+                }
+            }));
+        }
+    };
     const showPanel = id => {
         const selectedSystem = systems.find(panel => panel.getAttribute("id") === id);
         const active = selectedSystem ? customization : contents.find(item => item.getAttribute("id") === id);
@@ -753,6 +775,8 @@ export function renderNativeClass(rule, {
             else link.removeAttribute?.("aria-current");
         }
         mobileSections.value = id;
+        if (id === "native-class-progression" || id === "native-class-features")
+            Promise.resolve().then(hydrateFeatureNames);
         return true;
     };
     root.showNativeClassOverview = () => showPanel("native-class-overview");

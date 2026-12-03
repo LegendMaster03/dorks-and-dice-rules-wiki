@@ -68,3 +68,5 @@ Core draft PR #273 adds structured rule-owned reference parameters to the Fiend,
 ## Self-review fixes
 
 Referenced Expression and Specialization directories now limit detail reads to IDs actually declared by the owner, validate page bounds and duplicate identities, and continue to verify reverse ownership. Nonselectable options are separately displayed rather than mixed into selection directories. Failed linked-feature ownership validation removes the misleading reference link. Pending calculated preview responses hide the previous results while retaining controls. Added targeted fixtures for these failure modes. The branch still relies on snapshot-scoped catalog reads, not a local content catalog.
+
+Class advancement and feature panels now resolve canonical names for linked features in bounded batches when first opened, sharing the existing snapshot-scoped detail cache. The overview still defers feature definition reads. Tests change a feature's name without changing its ID and require the advancement label to follow the revised catalog.
