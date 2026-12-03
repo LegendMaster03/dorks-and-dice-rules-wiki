@@ -367,8 +367,11 @@ const indexLink=mount.querySelector('.native-class-feature-index a[href="#native
 assert.ok(indexLink);
 indexLink.click();
 assert.equal(mount.querySelector("#native-class-features-level-2").open,true);
-await wait(()=>mount.querySelector("#native-class-feature-"+summaryIds[1]).textContent.includes("Current source description 1"));
-assert.equal(mount.querySelector("#native-class-feature-"+summaryIds[1]).open,true);
+// Native feature IDs contain literal periods, not CSS class separators.
+const featureCard = document.getElementById("native-class-feature-"+summaryIds[1]);
+assert.ok(featureCard && mount.contains(featureCard));
+await wait(()=>featureCard.textContent.includes("Current source description 1"));
+assert.equal(featureCard.open,true);
 add({id:"artistic-expression.test.batch",kind:"artistic-expression",name:"Batch fixture",parentClass:bardId,description:"Batch from Core"});
 await open("artistic-expression.test.batch",true);
 await wait(()=>mount.querySelectorAll(".native-class-prepared-batch .native-class-portion").length===2);
