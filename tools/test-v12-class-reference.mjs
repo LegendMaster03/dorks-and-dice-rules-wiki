@@ -389,9 +389,14 @@ assert.equal(mount.querySelectorAll(".native-class-prepared-batch svg").length,2
 assert.equal(mount.querySelectorAll(".native-class-prepared-batch select").length,2);
 const portion=mount.querySelector('.native-class-prepared-batch select[data-preview-input="portion0"]');
 assert.equal(portion.value,"37");
+portion.focus();
 portion.value="83";
 portion.dispatchEvent(new Event("change",{bubbles:true}));
+assert.equal(document.activeElement,portion);
+assert.equal(portion.getAttribute("aria-disabled"),"true");
 await wait(()=>mount.querySelector(".native-class-prepared-batch .native-class-portion dl")?.textContent.includes("Bitter"));
 assert.ok(reads.some(r=>r.preview==="artistic-expression.test.batch"&&r.inputs.portion0===83&&r.inputs.portion1===83));
+assert.equal(document.activeElement,mount.querySelector('.native-class-prepared-batch select[data-preview-input="portion0"]'));
+assert.equal(document.activeElement.disabled,false);
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();
