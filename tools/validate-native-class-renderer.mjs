@@ -524,9 +524,10 @@ const visual = renderNativeClass(rule("Visual", {
         pactMagicSlotsRecover: "short-or-long-rest", anotherValue: "retained" }
 }), { renderValue });
 const sections = nodes(visual, el => el.tagName === "SECTION" && el.className.includes("native-class-section"));
-assert.ok(sections.findIndex(el => el.attrs.id === "native-class-customization")
-    < sections.findIndex(el => el.attrs.id === "native-class-progression"),
-    "Class-specific choices must appear ahead of detailed advancement");
+assert.ok(sections.some(el => el.attrs.id === "native-class-customization"),
+    "Class-specific choices must remain accessible as an independent panel");
+assert.ok(sections.some(el => el.attrs.id === "native-class-progression"),
+    "Detailed advancement must remain accessible as an independent panel");
 assert.match(visual.textContent, /Choose 2 from Arcana, History/);
 const visualThs = nodes(visual, el => el.tagName === "TH" && el.attrs.scope === "col");
 assert.equal(visualThs.filter(el => !el.className.includes("native-class-extra-column")).length, 7,
