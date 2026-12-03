@@ -518,7 +518,6 @@ function renderFeatures(rows, inline, renderValue, hrefForRule, getRule, firstLe
             for (const disclosure of groups.querySelectorAll(".native-class-feature-level,.native-class-feature")) disclosure.open = open;
         }
     }));
-    sectionNode.append(actions);
     const used = new Set();
     const grouped = new Map();
     const featureCards = new Map();
@@ -546,10 +545,22 @@ function renderFeatures(rows, inline, renderValue, hrefForRule, getRule, firstLe
             grouped.set(row.level, []);
         }
     }
+    // A compact linked index is a reading aid. Preserve distinct grant
+    // occurrences rather than inferring that equal names are the same rule.
+    const index = node("section", { className: "native-class-feature-index" },
+        node("h4", { text: "Feature index" }));
+    const indexList = node("div", { className: "native-class-feature-index-list" });
     for (const [level, ids] of [...grouped].sort(([left], [right]) =>
         (typeof left === "number" ? left : Infinity) - (typeof right === "number" ? right : Infinity))) {
         const list = node("div", { className: "native-class-feature-list" });
+        const indexRow = node("div", { className: "native-class-feature-index-row" },
+            node("strong", { text: typeof level === "number" ? "Level " + level : String(level) }));
+        const indexLinks = node("div", { className: "native-class-feature-index-links" });
         for (const id of ids) {
+            const entry = node("a", { text: featureName(id), attributes: {
+                href: "#" + featureAnchor(id, level, firstLevel) } });
+            registerLabel(id, entry);
+            indexLinks.append(entry);
             const card = renderFeature(id, level, firstLevel, inline, getRule, hrefForRule, renderValue, registerLabel,
                 presentation?.features.get(id), lifecycle);
             featureCards.set(featureAnchor(id, level, firstLevel), card);
@@ -557,8 +568,19 @@ function renderFeatures(rows, inline, renderValue, hrefForRule, getRule, firstLe
         }
         const row = rows.find(item => item.level === level);
         const related = relatedFeatureLinks(row, hrefForRule);
-        if (related.length) list.append(node("div", { className: "native-class-related-features" },
-            node("strong", { text: "Related features" }), ...related));
+        if (related.length) {
+            list.append(node("div", { className: "native-class-related-features" },
+                node("strong", { text: "Related features" }), ...related));
+            indexLinks.append(...relatedFeatureLinks(row, hrefForRule));
+        }
+        if (!indexLinks.children.length && row?.improvements?.length) {
+            indexLinks.append(node("a", { text: "Feature improvements", attributes: {
+                href: "#native-class-features-level-" + level } }));
+        }
+        if (indexLinks.children.length) {
+            indexRow.append(indexLinks);
+            indexList.append(indexRow);
+        }
         if (row?.improvements?.length) {
             list.append(node("div", { className: "native-class-level-improvements" },
                 node("strong", { text: "Feature improvements" }), renderValue(row.improvements)));
@@ -582,7 +604,13 @@ function renderFeatures(rows, inline, renderValue, hrefForRule, getRule, firstLe
         groups.append(levelGroup);
     }
     if (!grouped.size) sectionNode.append(node("p", { text: "No level-linked features are present in this class definition." }));
-    else sectionNode.append(groups);
+    else {
+        if (indexList.children.length) {
+            index.append(indexList);
+            sectionNode.append(index);
+        }
+        sectionNode.append(actions, groups);
+    }
     return { sectionNode, groups, featureCards, featureLevels };
 }
 

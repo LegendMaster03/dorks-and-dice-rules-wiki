@@ -353,5 +353,13 @@ assert.deepEqual([...mergedTable.querySelectorAll("thead th")].map(n=>n.textCont
     ["Bard level","Authored die","Specialization progression","Technique selection opportunities"]);
 assert.equal([...mergedTable.querySelectorAll("tbody tr")][13].textContent,"14Returned die 14—Scheduled");
 assert.equal(mount.querySelector('[aria-label="Artistic advancement schedule"]').hidden,true);
+mount.querySelector('.native-class-navigation a[href="#native-class-features"]').click();
+await wait(() => mount.querySelector(".native-class-feature-index").textContent.includes("Canonical overview feature 1"));
+const indexLink=mount.querySelector('.native-class-feature-index a[href="#native-class-feature-'+summaryIds[1]+'"]');
+assert.ok(indexLink);
+indexLink.click();
+assert.equal(mount.querySelector("#native-class-features-level-2").open,true);
+await wait(()=>mount.querySelector("#native-class-feature-"+summaryIds[1]).textContent.includes("Current source description 1"));
+assert.equal(mount.querySelector("#native-class-feature-"+summaryIds[1]).open,true);
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();
