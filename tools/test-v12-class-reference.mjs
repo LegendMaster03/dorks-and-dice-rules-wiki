@@ -33,7 +33,8 @@ const add = record => records.set(record.id, record);
 const ids = Array.from({length: 16}, (_, i) => expression(i).id);
 add({ id: bardId, kind: "class", name: "Bard", definition: {
     description: "Authored Bard", artisticExpressionRuleId: systemId,
-    spellcasting: { ability: "charisma" }, progression: [{ level: 1, featureGrants: [baseFeatureId] }]
+    spellcasting: { ability: "charisma" }, progression: Array.from({length:20}, (_, index) =>
+        ({ level: index+1, featureGrants: index === 0 ? [baseFeatureId] : [] }))
 }});
 add({ id: baseFeatureId, kind: "class-feature", name: "Canonical base feature", parentClass: bardId,
     description: "Base feature rules from the catalog." });
@@ -125,6 +126,8 @@ async function open(id, withPreview = false) {
 await open(bardId);
 await wait(() => mount.querySelectorAll(".native-class-choice-directory li").length === 16);
 assert.equal(mount.querySelector("#native-class-overview").hidden, false);
+assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-choice-symbol").length, 3);
+assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-overview-explanation").length, 3);
 assert.equal(mount.querySelector("#native-class-customization").hidden, true);
 assert.equal(reads.some(read => read.detail === baseFeatureId), false, "Feature reads remain deferred on overview");
 mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
@@ -213,10 +216,13 @@ assert.equal(mount.querySelector(".native-class-option-progression"), null);
 
 // Publish an isolated next snapshot through the same interface, with no renderer change.
 fingerprint = "b".repeat(64);
-add({ ...expression(16), features: [{ level: 11, name: "Revised ordinary feature", description: "Reclassified in the new snapshot." }] });
+add({ ...expression(16), actionPresentations: [{id:"test-action",kind:"activity",name:"Example activity",actionType:"bonus",
+    description:"Player-facing prose.",limitedUse:true,unresolvedReason:"Internal automation detail."}],
+    features: [{ level: 11, name: "Revised ordinary feature", description: "Reclassified in the new snapshot." }] });
 records.get(systemId).expressionIds = [...ids.slice(1), expression(16).id];
 records.get(systemId).techniqueSelectionLevels = [10,14,18];
 records.get(systemId).specializationProgressionLevels = [3,6];
+records.get(systemId).description = "Selection opportunities require eligibility; exhausted milestones grant nothing.";
 records.get(specialty(0).id).progression = [{ bardLevel: 7, description: "Revised specialty advancement", featureIds: [specialtyFeatureId] }];
 records.get(specialtyFeatureId).minimumBardLevel = 7;
 records.get(specialtyFeatureId).name = "Renamed feature from Core";
@@ -238,9 +244,18 @@ mount.querySelector('button[data-progression-view="artistic"]').click();
 assert.equal(mount.querySelector(".native-class-artistic-progression").hidden, false);
 assert.equal(mount.querySelector('[data-artistic-schedule="techniqueSelectionLevels"][data-level="10"]').textContent, "Scheduled");
 assert.equal(mount.querySelector('[data-artistic-schedule="specializationProgressionLevels"][data-level="6"]').textContent, "Scheduled");
+mount.querySelector('button[data-progression-view="all"]').click();
+for (const level of [10,14,18]) assert.ok(mount.querySelector('.native-class-table tr[data-class-level="'+level+'"] [data-artistic-milestone="techniqueSelectionLevels"]'));
+for (const level of [3,6]) assert.ok(mount.querySelector('.native-class-table tr[data-class-level="'+level+'"] [data-artistic-milestone="specializationProgressionLevels"]'));
+assert.match(mount.querySelector(".native-class-scheduled-features").textContent, /10, 14, 18/);
+assert.match(mount.querySelector(".native-class-scheduled-features").textContent, /exhausted milestones grant nothing/);
 await open(expression(16).id);
 assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [11]);
 assert.match(mount.textContent, /Reclassified in the new snapshot/);
+const activity = [...mount.querySelectorAll(".native-class-option-feature")].find(n=>n.textContent.includes("Example activity"));
+assert.match(activity.querySelector(".native-class-activity-action").textContent,/Bonus/);
+assert.match(activity.querySelector("details").textContent,/Internal automation detail/);
+assert.equal(activity.querySelector("details").open,false);
 assert.doesNotMatch(mount.textContent, /Ordinary improvement/);
 await wait(() => mount.querySelector('[data-option-id="artistic-technique.test.new"]'));
 row = mount.querySelector('[data-option-id="artistic-technique.test.new"]');

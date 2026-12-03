@@ -193,7 +193,16 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
             ...definition.actionPresentations.map(activity => node("section", { className: "native-class-option-feature" },
                 node(featureHeading, { text: activity.name ?? activity.id }),
                 ...(typeof activity.description === "string" ? ruleParagraphs(activity.description, node) : []),
-                renderValue(Object.fromEntries(Object.entries(activity).filter(([key]) => !["name", "description"].includes(key))))))));
+                ...(typeof activity.actionType === "string" ? [node("p", { className: "native-class-activity-action",
+                    text: "Action: " + titleCase(activity.actionType) })] : []),
+                ...(["cost", "duration", "range", "limits", "requirements", "resourceCost"].filter(key => activity[key] !== undefined)
+                    .map(key => node("div", { className: "native-class-activity-property" },
+                        node("strong", { text: titleCase(key) }), renderValue(activity[key])))),
+                node("details", { className: "native-class-technical-details" },
+                    node("summary", { text: "Activity source and automation details" }),
+                    renderValue(Object.fromEntries(Object.entries(activity).filter(([key]) => !["name", "description", "actionType",
+                        "cost", "duration", "range", "limits", "requirements", "resourceCost"].includes(key)))))))));
+
     }
     for (const [key, value] of Object.entries(definition)) {
         const improvement = /^deepenedAtLevel(\d+)$/.exec(key);
