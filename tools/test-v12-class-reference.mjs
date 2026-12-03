@@ -118,10 +118,46 @@ row.querySelector("details").open = true;
 await wait(() => row.textContent.includes("Authored Technique 0"));
 assert.match(row.textContent, /Prerequisites/);
 
+// Reconcile the V13 authored relationship, including nonselectable draft records
+// and a cross-parent record deliberately referenced in error.
+const specialty = (i, parentExpression, selectable) => ({
+    id: "artistic-specialization.test.s" + i, name: "Specialization " + i,
+    kind: "artistic-specialization", parentExpression, selectable,
+    progression: selectable ? [{ bardLevel: 3, description: "Initial specialty" },
+        { bardLevel: 6, description: "Improved specialty" }] : [],
+    rulesStatus: selectable ? "selected-for-playtest" : "design-pending"
+});
+add(specialty(0, expression(1).id, true));
+add(specialty(1, expression(1).id, false));
+add(specialty(2, expression(2).id, true));
+add(specialty(3, expression(1).id, true)); // unreferenced: not in directory
+records.get(expression(1).id).specializationIds = [0,1,2].map(i => specialty(i).id);
+await open(expression(1).id);
+await wait(() => mount.querySelector('[data-option-id="' + specialty(1).id + '"]'));
+assert.ok(mount.querySelector('[data-option-id="' + specialty(0).id + '"]'));
+assert.match(mount.querySelector('[data-option-id="' + specialty(1).id + '"]').textContent, /Not selectable/);
+assert.equal(mount.querySelector('[data-option-id="' + specialty(2).id + '"]'), null);
+assert.equal(mount.querySelector('[data-option-id="' + specialty(3).id + '"]'), null);
+assert.match(mount.textContent, /Some referenced options are unavailable/);
+await open(specialty(0).id);
+assert.equal(mount.querySelector("h2").textContent, specialty(0).name);
+assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [3,6]);
+assert.match(mount.textContent, /Improved specialty/);
+assert.ok(mount.querySelector('a[href="/rules/' + expression(1).id + '"]'));
+await open(specialty(1).id);
+assert.match(mount.textContent, /Not selectable/);
+assert.match(mount.textContent, /No progression is currently published/);
+assert.equal(mount.querySelector(".native-class-option-progression"), null);
+
 // Publish an isolated next snapshot through the same interface, with no renderer change.
 fingerprint = "b".repeat(64);
 add({ ...expression(16), features: [{ level: 11, name: "Revised ordinary feature", description: "Reclassified in the new snapshot." }] });
 records.get(systemId).expressionIds = [...ids.slice(1), expression(16).id];
+records.get(systemId).techniqueSelectionLevels = [10,14,18];
+records.get(systemId).specializationProgressionLevels = [3,6];
+records.get(specialty(0).id).progression = [{ bardLevel: 7, description: "Revised specialty advancement" }];
+records.get(expression(1).id).specializationIds = [specialty(0).id];
+records.delete(specialty(1).id);
 records.delete(expression(0).id);
 add({ ...technique(106), id: "artistic-technique.test.new", parentExpression: expression(16).id,
     description: "Changed mechanics", minimumBardLevel: 6, prerequisite: { minimumLevel: 2 } });
@@ -139,5 +175,12 @@ assert.match(row.textContent, /Level 6\+/);
 row.querySelector("details").open = true;
 await wait(() => row.textContent.includes("Changed mechanics"));
 assert.match(row.textContent, /Prerequisites/);
-console.log("V12 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
+await open(expression(1).id);
+await wait(() => mount.querySelector('[data-option-id="' + specialty(0).id + '"]'));
+assert.equal(mount.querySelector('[data-option-id="' + specialty(1).id + '"]'), null);
+await open(specialty(0).id);
+assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [7]);
+assert.match(mount.textContent, /Revised specialty advancement/);
+assert.doesNotMatch(mount.textContent, /Improved specialty/);
+console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();

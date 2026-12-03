@@ -50,20 +50,24 @@ function renderOptionProgression(definition, { node, hrefForRule, heading, handl
     // This is the same explicit featureGrants shape already consumed by class
     // advancement. Unknown fields remain in the complete source disclosure.
     const progression = definition.progression;
+    const rowLevel = row => row.level ?? row.bardLevel;
     const validProgression = Array.isArray(progression) && progression.length > 0 &&
-        progression.every(row => row && validLevel(row.level) &&
-            Array.isArray(row.featureGrants) && row.featureGrants.every(id =>
-                typeof id === "string" && nativeId.test(id)));
+        progression.every(row => row && validLevel(rowLevel(row)) &&
+            (typeof row.description === "string" || Array.isArray(row.featureGrants)) &&
+            (row.featureGrants === undefined || (Array.isArray(row.featureGrants) && row.featureGrants.every(id =>
+                typeof id === "string" && nativeId.test(id)))));
     if (validProgression) {
-        for (const row of progression) {
-            if (!rows.has(row.level)) rows.set(row.level, new Map());
-            for (const id of row.featureGrants) add(row.level, id, referenceName(id), id);
+        for (const [index, row] of progression.entries()) {
+            const level = rowLevel(row);
+            if (!rows.has(level)) rows.set(level, new Map());
+            if (row.description) add(level, "description:" + index, row.description);
+            for (const id of row.featureGrants ?? []) add(level, id, referenceName(id), id);
         }
-        if (progression.every(row => Object.keys(row).every(key => key === "level" || key === "featureGrants")))
+        if (progression.every(row => Object.keys(row).every(key => ["level", "bardLevel", "featureGrants", "description"].includes(key))))
             handled.add("progression");
     }
     if (!rows.size) return null;
-    const table = node("table", { className: "native-class-option-spells native-class-option-progression" },
+    const table = node("table", { className: "native-class-option-progression" },
         node("thead", {}, node("tr", {},
             node("th", { text: "Class level", attributes: { scope: "col" } }),
             node("th", { text: "Features", attributes: { scope: "col" } }))),
@@ -125,6 +129,10 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     fact("cost", "Invocation cost", definition.cost);
     if (typeof definition.repeatable === "boolean") fact("repeatable", "Repeatable", definition.repeatable ? "Yes" : "No");
     fact("rulesVersion", "Rule version", definition.rulesVersion);
+    if (typeof definition.rulesStatus === "string") fact("rulesStatus", "Rules status", titleCase(definition.rulesStatus));
+    if (definition.selectable === false) fact("selectable", "Availability", "Not selectable");
+    if (validLevel(definition.specializationSelectionLevel)) fact("specializationSelectionLevel", "Specialization selection level", definition.specializationSelectionLevel);
+    if (typeof definition.specializationStatus === "string") fact("specializationStatus", "Specialization status", titleCase(definition.specializationStatus));
     fact("cantripPrerequisite", "Cantrip prerequisite", definition.cantripPrerequisite);
     if (facts.children.length) root.append(facts);
     if (typeof definition.description === "string") root.append(...ruleParagraphs(
@@ -153,11 +161,17 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     }
     const featureProgression = renderOptionProgression(definition, { node, hrefForRule, heading: sectionHeading, handled });
     if (featureProgression) root.append(featureProgression);
+    else if (kind === "artistic-specialization" && Array.isArray(definition.progression) && !definition.progression.length) {
+        handled.add("progression");
+        root.append(node("section", { className: "native-class-option-rules" },
+            node(sectionHeading, { text: "Feature progression" }),
+            node("p", { text: "No progression is currently published." })));
+    }
     if (Array.isArray(definition.features) && definition.features.every(feature =>
         feature && typeof feature.name === "string" && validLevel(feature.level))) {
         handled.add("features");
         root.append(node("section", { className: "native-class-option-rules" },
-            node(sectionHeading, { text: kind === "patron" ? "Patron features" : kind === "artistic-expression" ? "Expression features" : "Option features" }),
+            node(sectionHeading, { text: kind === "patron" ? "Patron features" : kind === "artistic-expression" ? "Expression features" : kind === "artistic-specialization" ? "Specialization features" : "Option features" }),
             ...definition.features.map(feature => {
                 const section = node("section", { className: "native-class-option-feature" },
                     node(featureHeading, { text: `Level ${feature.level} · ${feature.name}` }));

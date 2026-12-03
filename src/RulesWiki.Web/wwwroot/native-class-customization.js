@@ -16,6 +16,10 @@ const SYSTEM_DESCRIPTIONS = {
 };
 function describeRequirement(key, value) {
     if (value === false || value === null || value === undefined) return null;
+    if (key === "techniqueSelectionLevels" && Array.isArray(value) && value.every(Number.isInteger))
+        return "Artistic Technique selection opportunities: levels " + value.join(", ") + ".";
+    if (key === "specializationProgressionLevels" && Array.isArray(value) && value.every(Number.isInteger))
+        return "Specialization progression levels: " + value.join(", ") + ".";
     if (key === "requiredAtWarlockLevel" || key === "firstChoiceAtWarlockLevel")
         return `Available at Warlock level ${value}`;
     if (key === "firstChoiceFree" && value === true) return "Your first Pact does not cost an Invocation selection.";
@@ -223,6 +227,8 @@ export async function discoverOwnedOptions(category, classId, {
                         ?? loaded.definition.availableAtClassLevel ?? loaded.definition.minimumLevel ?? null,
                     ...(Object.hasOwn(loaded.definition, "requiredPact") ? { requiredPact: loaded.definition.requiredPact } : {}),
                     repeatable: loaded.definition.repeatable ?? null,
+                    selectable: loaded.definition.selectable ?? null,
+                    rulesStatus: loaded.definition.rulesStatus ?? null,
                     description: loaded.definition.description ?? null } : null;
         }));
         owned.push(...resolved.filter(Boolean));
@@ -249,6 +255,7 @@ function renderOption(option, dependencies) {
             node("article", { className: "native-class-option-overview" }, node("h4", { text: option.name || displayOptionId(option.id) }),
             ...(option.description ? [node("p", { text: option.description })] : []),
             ...(Number.isInteger(option.minimumLevel) ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
+            ...(option.selectable === false ? [node("span", { className: "native-class-option-meta", text: "Not selectable" })] : []),
             node("a", { className: "native-class-rule-link", text: `View ${option.name || displayOptionId(option.id)}`,
                 attributes: { href: hrefForRule(option.id) } })));
     }
@@ -705,7 +712,7 @@ export function renderClassCustomizations(definition, dependencies) {
 
 /** A nested catalog uses the same disclosure and record reader as class-level
  * options. Relationship fields are explicitly declared by the source schema. */
-export function renderNestedClassOptions({ title, category, ownerId, ownerField, filter = () => true }, dependencies) {
+export function renderNestedClassOptions({ title, category, ownerId, ownerField, filter = () => true, referencedIds = null, compactOverview = false }, dependencies) {
     const { node, searchRules, getRule, fingerprint } = dependencies;
     const section = node("section", { className: "native-class-option-rules" },
         node("h3", { text: title }));
@@ -719,13 +726,24 @@ export function renderNestedClassOptions({ title, category, ownerId, ownerField,
         requested = true;
         body.replaceChildren(node("p", { text: "Loading related native options…" }));
         const current = mountedRead(disclosure);
-        Promise.resolve().then(() => discoverOwnedOptions(category, ownerId, {
-            searchRules, getRule, fingerprint, ownerField
-        })).then(options => {
+        Promise.resolve().then(async () => {
+            if (referencedIds !== null) {
+                if (!Array.isArray(referencedIds) || !referencedIds.every(id => typeof id === "string" && NATIVE_ID.test(id)))
+                    throw new Error("Invalid nested catalog relationship.");
+                if (!referencedIds.length) return [];
+            }
+            return discoverOwnedOptions(category, ownerId, { searchRules, getRule, fingerprint, ownerField });
+        }).then(options => {
             if (!current()) return;
-            const related = options.filter(filter);
-            body.replaceChildren(...(related.length ? renderOptionList(related, title, dependencies)
-                : [node("p", { text: "No related options are available in this catalog." })]));
+            const allowed = referencedIds === null ? null : new Set(referencedIds);
+            const related = options.filter(option => (!allowed || allowed.has(option.id)) && filter(option));
+            const active = related.filter(option => option.selectable !== false);
+            const pending = related.filter(option => option.selectable === false);
+            body.replaceChildren(...(active.length ? renderOptionList(active, title, { ...dependencies, category, compactOverview })
+                : [node("p", { text: "No selectable related options are currently published." })]));
+            if (pending.length) body.append(node("h4", { text: "Published for reference — not selectable" }),
+                ...renderSelectionDirectory(pending, title, { ...dependencies, compactOverview: true }));
+            if (allowed && related.length !== allowed.size) body.append(node("p", { text: "Some referenced options are unavailable in this catalog." }));
         }).catch(() => {
             if (!current()) return;
             requested = false;

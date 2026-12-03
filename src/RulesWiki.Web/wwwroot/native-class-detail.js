@@ -579,7 +579,7 @@ export function renderNativeClass(rule, {
                 cards.append(node("article", { className: "native-class-overview-card" },
                     node("h3", { text: "Artistic Specializations" }),
                     node("p", { text: "Which progression path do you follow within your Expression?" }),
-                    node("span", { className: "native-class-explore-note", text: "Published Specializations will be listed within each Expression." })));
+                    node("span", { className: "native-class-explore-note", text: "Explore within each Expression." })));
                 cards.append(node("article", { className: "native-class-overview-card" },
                     node("h3", { text: "Artistic Techniques" }),
                     node("p", { text: "How do you customize your art through elective capabilities?" }),

@@ -112,7 +112,7 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
         attributes: { href: backToClass.href } }));
     const article = element("article", { className: "rules-core-effective-rule card card-body mb-3" },
         element("h2", { className: "h3", text: rule.name }));
-    const classOption = ["patron", "pact", "invocation", "artistic-expression", "artistic-technique"].includes(rule.kind);
+    const classOption = ["patron", "pact", "invocation", "artistic-expression", "artistic-specialization", "artistic-technique"].includes(rule.kind);
     if (classOption) {
         installClassReferenceStyles();
         article.classList.add("rules-wiki-native-class-article");
@@ -124,10 +124,17 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule }));
         if (reader && (rule.kind === "artistic-expression" || rule.kind === "pact")) {
             const nested = rule.kind === "artistic-expression"
-                ? { title: "Artistic Techniques", category: "artistic-technique", ownerId: rule.id, ownerField: "parentExpression" }
-                : { title: "Pact-specific Invocations", category: "invocation", ownerId: source.parentClass ?? source.definition?.parentClass,
-                    ownerField: "parentClass", filter: option => option.requiredPact === rule.id };
-            if (nested.ownerId) page.append(renderNestedClassOptions(nested, { node: element, renderValue: renderNativeValue,
+                ? [
+                    ...(Object.hasOwn(source.definition ?? source, "specializationIds") ? [{
+                        title: "Artistic Specializations", category: "artistic-specialization",
+                        ownerId: rule.id, ownerField: "parentExpression",
+                        referencedIds: (source.definition ?? source).specializationIds, compactOverview: true
+                    }] : []),
+                    { title: "Artistic Techniques", category: "artistic-technique", ownerId: rule.id, ownerField: "parentExpression" }
+                ]
+                : [{ title: "Pact-specific Invocations", category: "invocation", ownerId: source.parentClass ?? source.definition?.parentClass,
+                    ownerField: "parentClass", filter: option => option.requiredPact === rule.id }];
+            for (const group of nested) if (group.ownerId) page.append(renderNestedClassOptions(group, { node: element, renderValue: renderNativeValue,
                 hrefForRule, searchRules: filters => reader.search(filters), getRule: id => reader.resolve(id), fingerprint: detail.fingerprint }));
         }
         article.replaceChildren(page);
