@@ -138,6 +138,35 @@ try {
         }
         detail.scrollTop=0;
     }
+    // The same two-axis scrollport must keep the header row and Level
+    // column pinned even under hosted CSS and a narrow detail pane.
+    detail.innerHTML = '<div class="rules-core-version-tabs">View</div>'+
+        '<div class="rules-core-library-detail-body"><div class="native-class-reference">'+
+        '<div class="native-class-table-scroll native-class-advancement-scroll" tabindex="0" role="region" aria-label="Class advancement table">'+
+        '<table class="native-class-table"><thead><tr><th>Level</th>'+Array.from({length:12},(_,i)=>'<th style="min-width:8rem">Column '+i+'</th>').join('')+
+        '</tr></thead><tbody>'+Array.from({length:30},(_,i)=>'<tr><th>'+(i+1)+'</th>'+Array.from({length:12},()=>'<td>Example value</td>').join('')+'</tr>').join('')+
+        '</tbody></table></div></div></div>';
+    const tableController=new AbortController();
+    const bindTable = ${bindNativeClassStickyInset.toString()};
+    bindTable(detail,tableController.signal);
+    detail.scrollTop=0;
+    const grid=detail.querySelector(".native-class-advancement-scroll");
+    const heading=grid.querySelector("thead th");
+    const corner=grid.querySelector("tbody tr th");
+    const secondHeader=grid.querySelector("thead th:nth-child(2)");
+    const secondCell=grid.querySelector("tbody tr td");
+    const ribbon=detail.querySelector(".rules-core-version-tabs");
+    check(grid.scrollHeight>grid.clientHeight,"Advancement grid has a vertical scrollport");
+    check(grid.scrollWidth>grid.clientWidth,"Advancement grid has horizontal overflow");
+    grid.focus();
+    grid.scrollTop=300; grid.scrollLeft=250;
+    check(grid.scrollTop>0 && grid.scrollLeft>0,"Advancement grid scrolls both axes");
+    near(rect(heading).top,rect(grid).top+grid.clientTop,"Header sticks inside the table");
+    check(rect(heading).top>=rect(ribbon).bottom,"Header clears the View ribbon");
+    near(rect(corner).left,rect(grid).left+grid.clientLeft,"Level column remains pinned");
+    near(rect(secondHeader).left,rect(secondCell).left,"Header stays horizontally aligned");
+    tableController.abort();
+    detail.scrollTop=0;
     detail.innerHTML = ${JSON.stringify(previewMarkup)};
     const reference = detail.querySelector(".native-class-reference");
     const assertFits = (element, label) => check(element.scrollWidth <= element.clientWidth + 2,

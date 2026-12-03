@@ -310,8 +310,13 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     }
     table.append(head, body);
     const wrap = node("div", { className: "native-class-table-scroll", attributes: {
-        role: "region", tabindex: "0", "aria-label": "Class advancement table"
+        role: "region", tabindex: "0", "aria-label": "Class advancement table",
+        "aria-describedby": "native-class-advancement-scroll-help"
     } }, table);
+    wrap.classList.add("native-class-advancement-scroll");
+    const scrollHelp = node("p", { className: "native-class-help native-class-scroll-guidance",
+        attributes: { id: "native-class-advancement-scroll-help" },
+        text: "Scroll within the table to read later levels. Scroll horizontally for additional columns when needed; the column headings and Level column stay visible." });
     const sectionNode = section("native-class-progression", "Class advancement",
         node("p", { className: "native-class-help", text: "Follow a feature link to read its rules. Additional progression statistics remain available below." }));
     const controls = node("div", { className: "native-class-controls" });
@@ -348,6 +353,7 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
         const apply = mode => {
             wrap.setAttribute("data-progression-view", mode);
             wrap.hidden = mode === "artistic";
+            scrollHelp.hidden = wrap.hidden;
             if (artistic) artistic.hidden = mode !== "artistic" && mode !== "all";
             if (artisticQualifications) artisticQualifications.hidden = mode !== "class";
             for (const [value, button] of buttons) button.setAttribute("aria-pressed", String(value === mode));
@@ -371,7 +377,7 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
             node("span", { text: "Show all columns" })));
     }
     if (controls.children.length) sectionNode.append(controls);
-    sectionNode.append(wrap);
+    sectionNode.append(scrollHelp, wrap);
     if (artisticQualifications) sectionNode.append(artisticQualifications);
     if (artistic) sectionNode.append(artistic);
     if (!presentation) {
