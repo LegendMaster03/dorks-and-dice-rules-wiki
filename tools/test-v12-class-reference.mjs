@@ -1,7 +1,8 @@
-// Isolated authoritative-interface fixture: real API adapter, reader, dispatcher and DOM.
+// Browser transport, native API adapter, reader and DOM with a simulated HTTP upstream.
 // This does not run a Rules Core host or prove production publication/cache invalidation.
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import { RulesCoreApi } from "../src/RulesWiki.Web/wwwroot/api.js";
 import { installNativeReferenceApi } from "../src/RulesWiki.Web/wwwroot/rules-reference-api.js";
 import { createRulesetReader } from "../src/RulesWiki.Web/wwwroot/native-presentation.js";
 import { renderNativeDetail } from "../src/RulesWiki.Web/wwwroot/native-rule-detail.js";
@@ -55,7 +56,7 @@ for (let i = 0; i < 105; i++) add(technique(i));
 add({ ...technique(106), parentExpression: expression(1).id });
 add({ ...expression(50), parentClass: "class.other" });
 const reads = [];
-const api = installNativeReferenceApi({ async operation(name, args) {
+async function fixtureOperation(name, args) {
     assert.equal(args[0], rulesetId);
     if (name === "searchNativeRules") {
         const { category, limit, offset } = args[1];
@@ -94,7 +95,19 @@ const api = installNativeReferenceApi({ async operation(name, args) {
             kind: record.kind, definition: record } };
     }
     throw new Error("Unexpected operation: " + name);
-}});
+}
+const api = installNativeReferenceApi(new RulesCoreApi({apiBaseUrl:"https://site.test/tool-host/rules-wiki/api"}));
+globalThis.fetch = async (url, config) => {
+    const path = new URL(url).pathname;
+    assert.match(path, /^\/tool-host\/rules-wiki\/api\/upstream\/_rules-wiki\/operations\/[a-zA-Z]+$/);
+    assert.equal(config.method, "POST");
+    assert.equal(config.credentials, "same-origin");
+    assert.equal(config.cache, "no-store");
+    assert.equal(config.headers.get("Content-Type"), "application/json");
+    const payload = await fixtureOperation(path.split("/").at(-1), JSON.parse(config.body).arguments);
+    return new Response(JSON.stringify(payload), {headers: {"Content-Type":"application/json"}});
+};
+assert.throws(() => api.operation("arbitraryWrite", []), /read-only/);
 async function wait(predicate) {
     for (let i = 0; i < 150; i++) {
         if (predicate()) return;
@@ -289,6 +302,11 @@ await wait(() => preview.textContent.includes("Calculated reference unavailable"
 assert.doesNotMatch(preview.textContent, /Result from API for 9/);
 await open(expression(16).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
+await open(expression(1).id, true);
+await wait(() => reads.some(read => read.preview === expression(1).id));
+await wait(() => mount.querySelector(".native-class-calculated-reference")?.getAttribute("aria-busy") === null);
+assert.equal(mount.querySelector(".native-class-calculated-reference").hidden, true, "Unsupported preview is not an error");
+assert.doesNotMatch(mount.textContent, /Calculated reference unavailable/);
 await open(specialty(0).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
 assert.ok(mount.querySelector(".native-class-progression-chart"));

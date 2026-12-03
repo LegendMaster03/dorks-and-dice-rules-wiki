@@ -30,7 +30,7 @@ export class RulesCoreApi {
     }
 
     operation(name, args = []) {
-        if (!["getNativeRulesets", "searchNativeRules", "getNativeRule",
+        if (!["getNativeRulesets", "searchNativeRules", "getNativeRule", "getNativeClassReference",
             "getNativeOriginHierarchy", "getNativeOriginSource", "getNativeOriginTraitSources", "getNativeOriginComponent",
             "getNativeOriginMethods", "getNativeOriginComponentSources"].includes(name)) {
             throw new Error("This operation is unavailable in the read-only native Wiki.");
