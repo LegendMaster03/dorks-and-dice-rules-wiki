@@ -495,7 +495,7 @@ const paged = await discoverOwnedOptions("invocation", "class.example", {
         await Promise.resolve();
         activeReads--;
         const index = Number(id.split("-").at(-1));
-        return { fingerprint: "snapshot-b", rule: { id, name: `Example ${index}`,
+        return { fingerprint: "snapshot-b", rule: { id, name: `Example ${index}`, kind: "invocation",
             definition: { id, parentClass: index < 2 ? "class.example" : "class.other" } } };
     }
 });
