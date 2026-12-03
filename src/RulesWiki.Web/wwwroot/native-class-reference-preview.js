@@ -1,4 +1,5 @@
 import { renderProgressionChart } from "./native-class-progression-chart.js";
+import { decorateBatchPreview } from "./native-class-preview-layout.js";
 // Generic presentation for Core-provided hypothetical reference controls and
 // results. The browser never implements a class-specific mechanical formula.
 const text = value => typeof value === "string";
@@ -46,7 +47,7 @@ const element = (tag, content, attrs = {}) => {
     for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
     return el;
 };
-export function renderClassReferencePreview(reader, ruleId) {
+export function renderClassReferencePreview(reader, ruleId, { projectTables = null, restoreTables = null, tablesFirst = false } = {}) {
     if (typeof reader?.classReference !== "function") return null;
     const section = element("section", undefined, { class: "native-class-calculated-reference" });
     section.hidden = true;
@@ -62,11 +63,16 @@ export function renderClassReferencePreview(reader, ruleId) {
         // Keep input controls available, but never present old results as if
         // they applied to newly changed inputs.
         for (const old of content.querySelectorAll(".native-class-preview-results")) old.hidden = true;
+        for (const batch of content.querySelectorAll("[data-interactive-results]")) {
+            batch.setAttribute("aria-busy","true");
+            for (const old of batch.querySelectorAll(".native-class-portion-icon,.native-class-preview-card dl")) old.hidden = true;
+        }
         try {
             const value = await reader.classReference(ruleId, { ...inputs });
             if (request !== revision || !section.isConnected) return;
             if (value === null) {
                 content.replaceChildren();
+                restoreTables?.();
                 section.hidden = true;
                 return;
             }
@@ -80,6 +86,7 @@ export function renderClassReferencePreview(reader, ruleId) {
             const groupStates = new Map([...content.querySelectorAll("details[data-preview-group]")]
                 .map(detail => [detail.getAttribute("data-preview-group"), detail.open]));
             const groupedControls = new Map();
+            const controlElements = new Map();
             for (const control of value.controls) {
                 const label = element("label", undefined, { class: "native-class-preview-control" });
                 label.append(element("span", control.label));
@@ -115,10 +122,13 @@ export function renderClassReferencePreview(reader, ruleId) {
                     load(lastInputs);
                 });
                 label.append(input);
+                controlElements.set(control.key,label);
                 if (control.group) {
                     if (!groupedControls.has(control.group)) {
                         const disclosure = element("details", undefined, { class: "native-class-preview-control-group", "data-preview-group": control.group });
-                        disclosure.open = groupStates.get(control.group) ?? false;
+                        // Choice groups contain primary selectors; numeric
+                        // geometry and other advanced inputs remain collapsed.
+                        disclosure.open = groupStates.get(control.group) ?? (control.kind === "choice");
                         const body = element("div", undefined, { class: "native-class-preview-controls" });
                         disclosure.append(element("summary", control.group), body);
                         groupedControls.set(control.group, { disclosure, body });
@@ -133,7 +143,9 @@ export function renderClassReferencePreview(reader, ruleId) {
                 item.append(element("dt", fact.label), element("dd", fact.value));
                 facts.append(item);
             }
-            const tables = value.tables.map(table => {
+            const projected = projectTables ? await projectTables(value.tables) : value.tables;
+            if (request !== revision || !section.isConnected) return;
+            const tables = projected.map(table => {
                 const wrap = element("div", undefined, { class: "native-class-table-scroll", role: "region", tabindex: "0", "aria-label": table.title });
                 const grid = element("table", undefined, { class: "native-class-option-progression" });
                 const head = element("thead"), header = element("tr");
@@ -178,6 +190,7 @@ export function renderClassReferencePreview(reader, ruleId) {
                 region.append(grid);
                 return region;
             });
+            decorateBatchPreview(value, groups, controlElements, groupedControls);
             const sizes = (value.sizeComparisons ?? []).map(group => {
                 const region = element("section", undefined, { class: "native-class-preview-size-group" });
                 region.append(element("h4", group.title));
@@ -203,13 +216,20 @@ export function renderClassReferencePreview(reader, ruleId) {
             });
             const charts = (value.charts ?? []).map(chart => renderProgressionChart(chart.title, chart.series, chart.xLabel)).filter(Boolean);
             const results = element("div", undefined, { class: "native-class-preview-results" });
-            results.append(facts, ...meters, ...sizes, ...groups, ...charts, ...tables);
-            content.replaceChildren(heading, description, controls, ...disclosures, results);
+            // A prepared batch now carries the real per-portion input
+            // elements. Keep it visible while a new response is pending,
+            // but hide its stale result facts rather than disabling the reader.
+            const batch = groups.find(group => group.classList.contains("native-class-prepared-batch"));
+            if(batch) batch.setAttribute("data-interactive-results", "true");
+            results.append(facts, ...meters, ...sizes, ...groups.filter(g=>g!==batch), ...(tablesFirst ? [...tables, ...charts] : [...charts, ...tables]));
+            if(batch) content.replaceChildren(heading, description, controls, ...disclosures, batch, results);
+            else content.replaceChildren(heading, description, controls, ...disclosures, results);
             if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
             status.textContent = "";
         } catch {
             if (request !== revision || !section.isConnected) return;
             section.hidden = false;
+            restoreTables?.();
             // Do not leave old results visible after a failed snapshot read.
             const retry = element("button", "Retry current reference", { type: "button" });
             retry.addEventListener("click", () => load(lastInputs));

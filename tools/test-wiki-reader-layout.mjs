@@ -5,6 +5,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { JSDOM } from "jsdom";
+import { renderClassReferencePreview } from "../src/RulesWiki.Web/wwwroot/native-class-reference-preview.js";
+import { bindNativeClassStickyInset } from "../src/RulesWiki.Web/wwwroot/native-class-navigation.js";
 
 const candidates = process.env.CHROME_BIN ? [process.env.CHROME_BIN] :
     ["google-chrome", "chromium", "chromium-browser"];
@@ -13,8 +16,37 @@ assert.ok(chrome, "A Chromium browser is required for computed layout regression
 
 const stylesheetRoot = new URL("../src/RulesWiki.Web/wwwroot/", import.meta.url);
 const styles = ["rules-core.css", "rules-core-detail.css", "rules-wiki-shell.css",
-    "rules-reference-browser-phase1.css", "wiki-experience.css"]
+    "rules-reference-browser-phase1.css", "wiki-experience.css", "native-class-detail.css"]
     .map(name => readFileSync(new URL(name, stylesheetRoot), "utf8")).join("\n");
+// Generate the exact production preview markup (not a separate hand-built
+// imitation) with synthetic Core values, then measure it in Chromium.
+const dom = new JSDOM('<div class="native-class-reference"></div>', {pretendToBeVisual:true});
+globalThis.document = dom.window.document;
+const previewHost = document.querySelector(".native-class-reference");
+const flavors = [{value:37,label:"Sweet"},{value:83,label:"Bitter"}];
+const batch = {
+    title:"Batch",description:"Core supplied reference",facts:[],tables:[],
+    controls:Array.from({length:10},(_,i)=>({key:"portion"+i,label:"Portion "+(i+1),kind:"choice",
+        value:flavors[i%2].value,options:flavors,group:"Individual portion flavors"})),
+    groups:[{title:"Magical flavors",cards:flavors.map(o=>({title:o.label,facts:[{label:"Effect",value:"Reference effect"}]}))},
+        {title:"Hypothetical prepared batch",cards:Array.from({length:10},(_,i)=>({title:"Portion "+(i+1),
+            facts:[{label:"Flavor",value:flavors[i%2].label}]}))}]
+};
+const geometry = {
+    title:"Manifestation",description:"Core supplied geometry",facts:[{label:"Available capacity",value:"110 ft²"}],
+    controls:[{key:"width",label:"Width",kind:"number",value:5,min:0.01,max:1000,step:0.01,group:"Advanced geometry"}],
+    tables:[],sizeComparisons:[{title:"Relative envelopes",sizes:Array.from({length:6},(_,i)=>({
+        label:"Size "+i,width:i+1,height:i+1,depth:i+1,unit:"ft",requiredCapacity:"7 ft²",
+        geometryEligible:i<4,status:i<4?"capacity-eligible":"dimension-limit"}))}]
+};
+previewHost.append(renderClassReferencePreview({classReference:async()=>batch},"fixture.batch"),
+    renderClassReferencePreview({classReference:async()=>geometry},"fixture.geometry"));
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(previewHost.querySelectorAll(".native-class-portion").length,10);
+assert.equal(previewHost.querySelectorAll(".native-class-preview-size").length,6);
+const previewMarkup = previewHost.outerHTML;
+dom.window.close();
+
 const fixture = `<!doctype html>
 <html><head><meta charset="utf-8"><style>
 * { box-sizing: border-box; }
@@ -79,6 +111,49 @@ try {
             }
         }
     }
+    // Reproduce the actual shared scrollport with the version ribbon and
+    // both class and standalone-option subwiki layouts. Test two ribbon
+    // heights and verify the sidebar actually sticks below the ribbon.
+    if (rect(detail).width > 810) {
+        const bind = ${bindNativeClassStickyInset.toString()};
+        for (const type of ["class","option"]) {
+            for (const height of [43,78]) {
+                detail.innerHTML = '<div class="rules-core-version-tabs" style="min-height:'+height+'px">View · Dorks &amp; Dice</div>'+
+                    '<div class="rules-core-library-detail-body"><div class="native-class-reference '+(type==="option"?"native-class-option-workspace":"")+'">'+
+                    '<div class="native-class-subwiki-layout"><nav class="native-class-navigation"><strong>Warlock</strong><a href="#pacts">Pacts</a></nav>'+
+                    '<div class="native-class-subwiki-page" style="height:1800px">Rules content</div></div></div></div>';
+                const controller=new AbortController();
+                bind(detail,controller.signal);
+                const sidebar=detail.querySelector(".native-class-navigation");
+                const ribbon=detail.querySelector(".rules-core-version-tabs");
+                detail.scrollTop=0;
+                check(getComputedStyle(sidebar).position==="sticky","Wide class navigation is sticky");
+                check(rect(sidebar).top>=rect(ribbon).bottom,"Initial navigation clears ribbon");
+                detail.scrollTop=350;
+                check(detail.scrollTop>300,"Reader actually scrolled");
+                near(rect(sidebar).top,rect(ribbon).bottom+8,"Sticky "+type+" sidebar stops below "+height+"px ribbon");
+                check(rect(sidebar).bottom<=rect(detail).bottom+2,"Sticky sidebar stays in reader");
+                controller.abort();
+            }
+        }
+        detail.scrollTop=0;
+    }
+    detail.innerHTML = ${JSON.stringify(previewMarkup)};
+    const reference = detail.querySelector(".native-class-reference");
+    const assertFits = (element, label) => check(element.scrollWidth <= element.clientWidth + 2,
+        label + " overflows: " + element.scrollWidth + " > " + element.clientWidth);
+    for (const width of [Math.floor(rect(detail).width)-24, 360, 280]) {
+        if(width > rect(detail).width) continue;
+        reference.style.width = width + "px";
+        reference.style.maxWidth = "100%";
+        for(const element of reference.querySelectorAll(".native-class-portion-grid,.native-class-portion,.native-class-preview-size-grid,.native-class-preview-size,.native-class-preview-control")) {
+            if(rect(element).width>0) assertFits(element,element.className);
+        }
+        for(const input of reference.querySelectorAll(".native-class-portion select")) {
+            const card = input.closest(".native-class-portion");
+            check(rect(input).right <= rect(card).right + 2, "Portion selector stays in card");
+        }
+    }
     document.body.dataset.layoutResult = "pass";
 } catch (error) {
     document.body.dataset.layoutResult = "fail";
@@ -90,7 +165,7 @@ const temp = mkdtempSync(join(tmpdir(), "wiki-reader-layout-"));
 try {
     const file = join(temp, "layout.html");
     writeFileSync(file, fixture);
-    for (const size of ["1360,900", "500,900"]) {
+    for (const size of ["1600,900", "1360,900", "768,900", "500,900"]) {
         const result = spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-dev-shm-usage",
             "--disable-gpu", "--no-first-run", "--no-default-browser-check",
             "--user-data-dir=" + join(temp, "profile-" + size), "--window-size=" + size,
@@ -100,7 +175,7 @@ try {
             "Reader layout failed at " + size + ": " +
             (result.stdout.match(/<pre id="result">([^<]*)<\/pre>/)?.[1] ?? "No result"));
     }
-    console.log("Chromium reader layout passed: hosted and standalone, desktop and compact, all detail states, before and after divider insertion.");
+    console.log("Chromium reader layout passed: hosted and standalone, desktop/tablet/compact, all detail states, divider insertion, and rendered reference cards at narrow content widths.");
 } finally {
     rmSync(temp, { recursive: true, force: true });
 }

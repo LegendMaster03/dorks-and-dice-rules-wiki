@@ -71,8 +71,20 @@ async function fixtureOperation(name, args) {
         assert.equal(ruleset, rulesetId);
         reads.push({ preview: id, inputs });
         const level = inputs.level ?? 2;
+        const batchFixture = id === "artistic-expression.test.batch";
+        const options = [{value:37,label:"Sweet"},{value:83,label:"Bitter"}];
+        const assignments=[inputs.portion0??37,inputs.portion1??83];
         return { contractVersion: 1, rulesetId, fingerprint, ruleId: id,
-            preview: id === expression(16).id || id === specialty(0).id ? {
+            preview: batchFixture ? {
+                title:"Batch fixture",description:"Core-only assignments",facts:[],tables:[],
+                controls:assignments.map((v,i)=>({key:"portion"+i,label:"Portion "+(i+1),kind:"choice",value:v,options,group:"Individual portion flavors"})),
+                groups:[{title:"Magical flavors",cards:options.map(o=>({title:o.label,facts:[{label:"Effect",value:"Authored "+o.label}]}))},
+                    {title:"Hypothetical prepared batch",cards:assignments.map((v,i)=>({title:"Portion "+(i+1),facts:[{label:"Flavor",value:options.find(o=>o.value===v).label}]}))}]
+            } : id === bardId ? {
+                title:"Shared resource fixture",description:"Core resource values",controls:[],facts:[],
+                tables:[{title:"Level-by-level resource reference",columns:["Bard level","Authored die"],
+                    rows:Array.from({length:20},(_,i)=>[String(i+1), "Returned die "+(i+1)])}]
+            } : id === expression(16).id || id === specialty(0).id ? {
                 title: "Core supplied calculated reference", description: "Hypothetical fixture only",
                 controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false },
                     { key: "batchFlavor", label: "Example selection", kind: "choice", value: inputs.batchFlavor ?? 1,
@@ -292,6 +304,9 @@ assert.equal(reads.some(read => read.preview), false);
 await open(expression(16).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
 const preview = mount.querySelector(".native-class-calculated-reference");
+assert.ok(preview.matches(".native-class-option-reference > .native-class-calculated-reference"));
+assert.ok(preview.compareDocumentPosition(
+    [...mount.querySelectorAll(".native-class-option-rules")].find(n=>n.textContent.includes("Activities and effects"))) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
 const control = preview.querySelector('input[data-preview-input="level"]');
 control.value = "9";
 control.dispatchEvent(new Event("change", { bubbles: true }));
@@ -307,7 +322,7 @@ assert.doesNotMatch(preview.textContent, /Magnitude from API 2/);
 assert.ok(preview.querySelector('.native-class-progression-chart circle[data-level="9"][data-value="10"]'));
 assert.equal(preview.querySelector(".native-class-preview-size").getAttribute("data-geometry-eligible"), "true");
 const advanced = preview.querySelector("details[data-preview-group]");
-advanced.open = true;
+assert.equal(advanced.open,true, "Choice controls default to visible");
 const choice = advanced.querySelector("select");
 choice.value = "8";
 choice.dispatchEvent(new Event("change", { bubbles: true }));
@@ -330,5 +345,43 @@ assert.doesNotMatch(mount.textContent, /Calculated reference unavailable/);
 await open(specialty(0).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
 assert.ok(mount.querySelector(".native-class-progression-chart"));
+const summaryIds = ["class-feature.bard.bardic-inspiration-level-1","class-feature.bard.restorative-expression","class-feature.bard.spellcasting"];
+summaryIds.forEach((id,i)=>{
+    records.get(bardId).definition.progression[i===1?1:0].featureGrants.push(id);
+    add({id,kind:"class-feature",parentClass:bardId,name:"Canonical overview feature "+i,definition:{description:"Current source description "+i}});
+});
+await open(bardId,true);
+await wait(() => mount.querySelectorAll(".native-class-overview-feature:not([hidden])").length===3);
+assert.match(mount.querySelector(".native-class-overview-features").textContent,/Current source description 2/);
+mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
+mount.querySelector('button[data-progression-view="artistic"]').click();
+await wait(()=> [...mount.querySelectorAll(".native-class-calculated-reference caption")].some(n=>n.textContent==="Artistic resources and advancement"));
+const mergedTable=mount.querySelector(".native-class-calculated-reference table");
+assert.deepEqual([...mergedTable.querySelectorAll("thead th")].map(n=>n.textContent),
+    ["Bard level","Authored die","Specialization progression","Technique selection opportunities"]);
+assert.equal([...mergedTable.querySelectorAll("tbody tr")][13].textContent,"14Returned die 14—Scheduled");
+assert.equal(mount.querySelector('[aria-label="Artistic advancement schedule"]').hidden,true);
+mount.querySelector('.native-class-navigation a[href="#native-class-features"]').click();
+await wait(() => mount.querySelector(".native-class-feature-index").textContent.includes("Canonical overview feature 1"));
+const indexLink=mount.querySelector('.native-class-feature-index a[href="#native-class-feature-'+summaryIds[1]+'"]');
+assert.ok(indexLink);
+indexLink.click();
+assert.equal(mount.querySelector("#native-class-features-level-2").open,true);
+// Native feature IDs contain literal periods, not CSS class separators.
+const featureCard = document.getElementById("native-class-feature-"+summaryIds[1]);
+assert.ok(featureCard && mount.contains(featureCard));
+await wait(()=>featureCard.textContent.includes("Current source description 1"));
+assert.equal(featureCard.open,true);
+add({id:"artistic-expression.test.batch",kind:"artistic-expression",name:"Batch fixture",parentClass:bardId,description:"Batch from Core"});
+await open("artistic-expression.test.batch",true);
+await wait(()=>mount.querySelectorAll(".native-class-prepared-batch .native-class-portion").length===2);
+assert.equal(mount.querySelectorAll(".native-class-prepared-batch svg").length,2);
+assert.equal(mount.querySelectorAll(".native-class-prepared-batch select").length,2);
+const portion=mount.querySelector('.native-class-prepared-batch select[data-preview-input="portion0"]');
+assert.equal(portion.value,"37");
+portion.value="83";
+portion.dispatchEvent(new Event("change",{bubbles:true}));
+await wait(()=>mount.querySelector(".native-class-prepared-batch .native-class-portion dl")?.textContent.includes("Bitter"));
+assert.ok(reads.some(r=>r.preview==="artistic-expression.test.batch"&&r.inputs.portion0===83&&r.inputs.portion1===83));
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();

@@ -124,7 +124,7 @@ function renderOptionProgression(loaded, { node, hrefForRule, heading, handled, 
 }
 
 /** Render embedded and standalone class options from the same native record. */
-export function renderClassOptionContent(rule, { node, renderValue, hrefForRule, embedded = false, getRule = null, fingerprint = null }) {
+export function renderClassOptionContent(rule, { node, renderValue, hrefForRule, embedded = false, getRule = null, fingerprint = null, preview = null }) {
     const loaded = normalizeClassOption(rule);
     const { definition: definition, kind } = loaded;
     const root = node("div", { className: "native-class-option-reference" });
@@ -181,14 +181,23 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
     if (typeof definition.description === "string") root.append(...ruleParagraphs(
         definition.description, node, "native-class-option-description"));
 
+    // Use the authored reference title to identify its related inline
+    // feature where possible; otherwise keep it near the introduction.
+    const featureList = Array.isArray(definition.features) && definition.features.every(feature =>
+        feature && typeof feature.name === "string" && validLevel(feature.level)) ? definition.features : [];
+    const matchingFeature = preview && typeof definition.referenceMechanics?.title === "string"
+        ? featureList.find(feature => feature.name === definition.referenceMechanics.title) : null;
+    if (preview && !matchingFeature) root.append(preview);
+
     if (definition.prerequisite !== undefined) {
         handled.add("prerequisite");
         root.append(node("section", { className: "native-class-option-rules" },
             node(sectionHeading, { text: "Prerequisites" }), renderValue(definition.prerequisite)));
     }
+    let activities = null;
     if (Array.isArray(definition.actionPresentations)) {
         handled.add("actionPresentations");
-        root.append(node("section", { className: "native-class-option-rules" },
+        activities = node("section", { className: "native-class-option-rules" },
             node(sectionHeading, { text: "Activities and effects" }),
             ...definition.actionPresentations.map(activity => node("section", { className: "native-class-option-feature" },
                 node(featureHeading, { text: activity.name ?? activity.id }),
@@ -201,8 +210,8 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
                 node("details", { className: "native-class-technical-details" },
                     node("summary", { text: "Activity source and automation details" }),
                     renderValue(Object.fromEntries(Object.entries(activity).filter(([key]) => !["name", "description", "actionType",
-                        "cost", "duration", "range", "limits", "requirements", "resourceCost"].includes(key)))))))));
-
+                        "cost", "duration", "range", "limits", "requirements", "resourceCost"].includes(key))))))));
+        if (kind !== "artistic-specialization") root.append(activities);
     }
     for (const [key, value] of Object.entries(definition)) {
         const improvement = /^deepenedAtLevel(\d+)$/.exec(key);
@@ -231,9 +240,11 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
                 const extra = Object.fromEntries(Object.entries(feature).filter(([key]) =>
                     !["level", "name", "description"].includes(key)));
                 if (Object.keys(extra).length) section.append(renderValue(extra));
+                if (preview && feature === matchingFeature) section.append(preview);
                 return section;
             })));
     }
+    if (activities && kind === "artistic-specialization") root.append(activities);
     const access = definition.spellAccess;
     if (access && Array.isArray(access.grants) && access.grants.every(grant =>
         Number.isInteger(grant?.level) && Array.isArray(grant.spells))) {

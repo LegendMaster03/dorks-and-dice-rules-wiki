@@ -31,3 +31,27 @@ export function restoreMountedClassFragment(app, state, route, hash) {
     scrollNativeClassTarget(root, 0);
     return true;
 }
+
+// The View ribbon and the class navigation share the reader's scrollport.
+// Measure the actual ribbon instead of assuming its height at a given zoom.
+// Scope the variables to the committed body, and release observers with the
+// render lease when the selected rule changes.
+export function bindNativeClassStickyInset(container, signal) {
+    const ribbon = container.querySelector(":scope > .rules-core-version-tabs");
+    const body = container.querySelector(":scope > .rules-core-library-detail-body");
+    if (!ribbon || !body?.querySelector(".native-class-reference") || signal?.aborted) return;
+    const sync = () => {
+        if (signal?.aborted) return;
+        const height = ribbon.getBoundingClientRect().height;
+        if (height > 0) body.style.setProperty("--native-class-view-ribbon-height", height + "px");
+        const pane = container.closest(".rules-core-library-detail");
+        if (pane?.clientHeight > 0) body.style.setProperty("--native-class-reader-height", pane.clientHeight + "px");
+    };
+    sync();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(ribbon);
+    const pane = container.closest(".rules-core-library-detail");
+    if (pane) observer.observe(pane);
+    signal?.addEventListener("abort", () => observer.disconnect(), { once:true });
+}

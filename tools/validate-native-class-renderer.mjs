@@ -118,7 +118,8 @@ assert.match(clericView.textContent, /Channel Divinity/);
 assert.match(clericView.textContent, /Complete advancement data/);
 const inlineDetail = nodes(clericView, el => el.tagName === "DETAILS" && el.className === "native-class-feature")[0];
 assert.match(inlineDetail.textContent, /Historical procedure/);
-assert.equal(nodes(clericView, el => el.tagName === "A" && el.attrs.href === "#native-class-feature-cleric.historical-turn-undead").length, 1);
+assert.equal(nodes(clericView, el => el.tagName === "A" && el.attrs.href === "#native-class-feature-cleric.historical-turn-undead").length, 2,
+    "The progression link and feature index point to the same inline grant");
 assert.equal(nodes(inlineDetail, el => el.tagName === "A" && !el.attrs.href?.startsWith("#")).length, 0,
     "Inline features must not link to nonexistent native record IDs");
 

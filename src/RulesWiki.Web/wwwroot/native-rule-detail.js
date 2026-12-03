@@ -3,6 +3,7 @@ import { renderClassReferencePreview } from "./native-class-reference-preview.js
 import { wrapClassOptionNavigation } from "./native-class-option-navigation.js";
 import { renderNestedClassOptions } from "./native-class-customization.js";
 import { renderNativeClass } from "./native-class-detail.js";
+import { bindNativeClassStickyInset } from "./native-class-navigation.js";
 import { renderNativeMonster } from "./native-monster-detail.js";
 import { renderConditionDefinition } from "./condition-detail.js";
 import { browserHref } from "./rules-browser-routing.js";
@@ -85,6 +86,7 @@ export function renderNativeDetail(container, detail, onBack, app = null, option
     // Only a committed first-party view can update the legacy unqualified history.
     // Foreign history will use the qualified keys in the catalog workstream.
     const finish = mounted => {
+        if (mounted && lifecycle.isCurrent()) bindNativeClassStickyInset(container, lifecycle.signal);
         if (mounted && lifecycle.isCurrent() && app) {
             if (app.rememberNativeReference) app.rememberNativeReference(context, detail.rule);
             else if (context.rulesetId === DEFAULT_RULESET_ID) rememberRule(detail.rule);
@@ -122,13 +124,12 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             browserFilters: { ...app.browserFilters, query: "", sourceCode: "", overridesOnly: false, fieldFilters: {} },
             browserSort: { key: null, direction: "asc" }
         }, `/rules/${encodeURIComponent(id)}`) : `/rules/${encodeURIComponent(id)}`;
+        // Place the Core projection beside its related rules rather than
+        // after the complete option content and technical source disclosure.
+        const preview = renderClassReferencePreview(reader, rule.id);
         const page = element("div", { className: "native-class-reference native-class-option-page" },
             renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule,
-                getRule: reader ? id => reader.resolve(id) : null, fingerprint: detail.fingerprint }));
-        // The current Core response determines whether this rule has a
-        // calculated reference. New supported option records need no UI changes.
-        const preview = renderClassReferencePreview(reader, rule.id);
-        if (preview) page.append(preview);
+                getRule: reader ? id => reader.resolve(id) : null, fingerprint: detail.fingerprint, preview }));
         if (reader && (rule.kind === "artistic-expression" || rule.kind === "pact")) {
             const nested = rule.kind === "artistic-expression"
                 ? [
@@ -173,8 +174,9 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             searchRules: reader ? filters => reader.search(filters) : null,
             catalogFingerprint: detail.fingerprint
         });
-        const preview = renderClassReferencePreview(reader, rule.id);
-        if (preview) (classPage.querySelector(".native-class-artistic-progression") ?? classPage.querySelector("#native-class-progression"))?.append(preview);
+        const artistic = classPage.querySelector(".native-class-artistic-progression");
+        const preview = renderClassReferencePreview(reader, rule.id, artistic?.referenceTableOptions ?? {});
+        if (preview) (artistic ?? classPage.querySelector("#native-class-progression"))?.append(preview);
         article.replaceChildren(classPage);
     } else if (typeof rule.definition.description === "string") {
         article.append(element("p", { text: rule.definition.description }));
