@@ -67,7 +67,7 @@ const api = installNativeReferenceApi({ async operation(name, args) {
         reads.push({ preview: id, inputs });
         const level = inputs.level ?? 2;
         return { contractVersion: 1, rulesetId, fingerprint, ruleId: id,
-            preview: id === expression(16).id ? {
+            preview: id === expression(16).id || id === specialty(0).id ? {
                 title: "Core supplied calculated reference", description: "Hypothetical fixture only",
                 controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false },
                     { key: "batchFlavor", label: "Example selection", kind: "choice", value: inputs.batchFlavor ?? 1,
@@ -77,6 +77,8 @@ const api = installNativeReferenceApi({ async operation(name, args) {
                 groups: [{ title: "Returned effects", cards: [{ title: "Returned effect " + level, description: "Current effect prose",
                     facts: [{ label: "Returned magnitude", value: "Magnitude from API " + level }] }] }],
                 meters: [{ label: "Returned capacity", value: level, maximum: 20, unit: "units" }],
+                charts: [{ title: "Returned progression", xLabel: "Level", series: [{ name: "Returned series",
+                    points: [{x:1,y:2},{x:level,y:level+1}] }] }],
                 sizeComparisons: [{ title: "Returned dimensions", sizes: [{ label: "First size", width: 3, height: 3, depth: 3, unit: "ft",
                     requiredCapacity: "Returned area", geometryEligible: level > 4, status: level > 4 ? "eligible" : "unavailable" }] }]
             } : null };
@@ -247,6 +249,7 @@ assert.match(preview.querySelector(".native-class-preview-card").textContent, /M
 assert.equal(preview.querySelector("meter").getAttribute("value"), "9");
 assert.equal(preview.querySelector("meter").getAttribute("max"), "20");
 assert.doesNotMatch(preview.textContent, /Magnitude from API 2/);
+assert.ok(preview.querySelector('.native-class-progression-chart circle[data-level="9"][data-value="10"]'));
 assert.equal(preview.querySelector(".native-class-preview-size").getAttribute("data-geometry-eligible"), "true");
 const advanced = preview.querySelector("details[data-preview-group]");
 advanced.open = true;
@@ -264,5 +267,8 @@ await wait(() => preview.textContent.includes("Calculated reference unavailable"
 assert.doesNotMatch(preview.textContent, /Result from API for 9/);
 await open(expression(16).id, true);
 await wait(() => mount.textContent.includes("Result from API for 2"));
+await open(specialty(0).id, true);
+await wait(() => mount.textContent.includes("Result from API for 2"));
+assert.ok(mount.querySelector(".native-class-progression-chart"));
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();

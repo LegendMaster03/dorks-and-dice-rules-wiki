@@ -706,3 +706,12 @@
 .native-class-envelope-box::after { width:var(--envelope-depth); height:100%; left:100%; top:0; transform:skewY(-55deg); transform-origin:top left; }
 .native-class-preview-size[data-geometry-eligible=false] .native-class-envelope-art { opacity:.4; }
 .native-class-envelope-status { font-size:.72rem; color:var(--bs-secondary-color); }
+
+.native-class-progression-chart { margin-block:1rem; padding:.85rem; border:1px solid var(--bs-border-color); border-radius:.5rem; }
+.native-class-progression-chart h4 { font-size:1rem; margin:0 0 .5rem; }
+.native-class-progression-chart svg { display:block; width:100%; height:auto; overflow:visible; }
+.native-class-chart-grid { stroke:var(--bs-border-color); stroke-width:1; }
+.native-class-chart-axis { fill:var(--bs-secondary-color); font-size:10px; }
+.native-class-chart-legend { display:flex; flex-wrap:wrap; gap:.65rem 1rem; font-size:.8rem; margin-top:.4rem; }
+.native-class-chart-legend span { display:inline-flex; align-items:center; gap:.3rem; }
+.native-class-chart-legend i { width:.65rem; height:.65rem; border-radius:50%; }

@@ -1,3 +1,4 @@
+import { renderProgressionChart } from "./native-class-progression-chart.js";
 // Generic presentation for Core-provided hypothetical reference controls and
 // results. The browser never implements a class-specific mechanical formula.
 const text = value => typeof value === "string";
@@ -30,6 +31,9 @@ function validPreview(value) {
             g.sizes.every(s => s && text(s.label) && text(s.unit) && text(s.requiredCapacity) &&
                 text(s.status) && typeof s.geometryEligible === "boolean" &&
                 [s.width,s.height,s.depth].every(n => finite(n) && n > 0))) &&
+        optionalList(value.charts, 20, chart => chart && text(chart.title) && text(chart.xLabel) &&
+            Array.isArray(chart.series) && chart.series.length <= 12 && chart.series.every(s => s && text(s.name) &&
+                Array.isArray(s.points) && s.points.length <= 200 && s.points.every(p => p && finite(p.x) && finite(p.y) && p.y >= 0))) &&
         Array.isArray(value.tables) && value.tables.length <= 20 &&
         value.tables.every(t => t && text(t.title) && Array.isArray(t.columns) &&
             t.columns.length > 0 && t.columns.length <= 30 && t.columns.every(text) &&
@@ -194,7 +198,8 @@ export function renderClassReferencePreview(reader, ruleId) {
                 region.append(grid);
                 return region;
             });
-            content.replaceChildren(heading, description, controls, facts, ...meters, ...sizes, ...disclosures, ...groups, ...tables);
+            const charts = (value.charts ?? []).map(chart => renderProgressionChart(chart.title, chart.series, chart.xLabel)).filter(Boolean);
+            content.replaceChildren(heading, description, controls, facts, ...meters, ...sizes, ...disclosures, ...groups, ...charts, ...tables);
             if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
             status.textContent = "";
         } catch {

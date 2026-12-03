@@ -3,6 +3,7 @@ import { renderClassCustomizations, discoverOwnedOptions, classSystemLabel } fro
 import { createClassReturnState } from "./native-class-view-state.js";
 import { ruleParagraphs } from "./native-class-option-detail.js";
 import { readingKey } from "./rules-context.js";
+import { renderProgressionChart } from "./native-class-progression-chart.js";
 // Native class reference. The class document and linked feature records are
 // authoritative; this renderer only presents their contents.
 const CLASS_STYLE_ID = "rules-wiki-native-class-styles";
@@ -316,6 +317,16 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     if (controls.children.length) sectionNode.append(controls);
     sectionNode.append(wrap);
     if (artistic) sectionNode.append(artistic);
+    if (!presentation) {
+        const seriesFor = key => ({ name: expandedName(key),
+            points: rows.filter(row => Number.isFinite(row[key])).map(row => ({ x: row.level, y: row[key] })) });
+        // The field map selects presentation groups, not values or level thresholds.
+        for (const [title, keys] of [["Invocation progression", ["invocationsElectiveTotal"]],
+            ["Pact Magic progression", ["pactSlots", "pactSlotLevel"]]]) {
+            const chart = renderProgressionChart(title, keys.map(seriesFor));
+            if (chart) sectionNode.append(chart);
+        }
+    }
     if (splitViews && slotsPublished) sectionNode.append(node("p", { className: "native-class-help", text:
         "Spell slot progression by spell level uses the published class contribution. Slot columns show the spell level, not the character level." }));
     if (!splitViews && slotsPublished) {
