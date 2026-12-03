@@ -9,12 +9,17 @@ const SELECTION_RULE_CATEGORIES = {
     patron: "patron", pact: "pact", invocations: "invocation"
 };
 const SYSTEM_DESCRIPTIONS = {
-    patron: "The source of your Warlock's supernatural power. Choose a Patron at level 1.",
-    pact: "The form your agreement takes. Choose one Pact at level 1; it shapes your abilities and compatible Invocations.",
-    invocations: "Additional terms attached to your Pact. Choose options as your Warlock advances, subject to prerequisites."
+    patron: "Who supplies your power?",
+    pact: "How does your deal manifest?",
+    invocations: "What additional terms apply?",
+    "artistic-expression": "How do you create magic?"
 };
 function describeRequirement(key, value) {
     if (value === false || value === null || value === undefined) return null;
+    if (key === "techniqueSelectionLevels" && Array.isArray(value) && value.every(Number.isInteger))
+        return "Artistic Technique selection opportunities: levels " + value.join(", ") + ".";
+    if (key === "specializationProgressionLevels" && Array.isArray(value) && value.every(Number.isInteger))
+        return "Specialization progression levels: " + value.join(", ") + ".";
     if (key === "requiredAtWarlockLevel" || key === "firstChoiceAtWarlockLevel")
         return `Available at Warlock level ${value}`;
     if (key === "firstChoiceFree" && value === true) return "Your first Pact does not cost an Invocation selection.";
@@ -67,6 +72,8 @@ function linkedOptions(value) {
             id: option.id,
             name: typeof option.name === "string" ? option.name : null,
             ...(Number.isInteger(option.minimumLevel) ? { minimumLevel: option.minimumLevel } : {}),
+            ...(typeof option.repeatable === "boolean" ? { repeatable: option.repeatable } : {}),
+            ...(typeof option.description === "string" ? { description: option.description } : {}),
             ...(Object.hasOwn(option, "requiredPact") &&
                 (option.requiredPact === null || NATIVE_ID.test(option.requiredPact))
                 ? { requiredPact: option.requiredPact } : {})
@@ -115,6 +122,12 @@ function normalizedSystems(definition) {
             id, name: name || displayOptionId(id), options: [], properties: {}
         }));
     }
+    // The authored Expression system is an independent rule reference, not a
+    // second class or a hard-coded list of Expressions.
+    if (typeof definition.artisticExpressionRuleId === "string" && NATIVE_ID.test(definition.artisticExpressionRuleId)) {
+        return [{ id: definition.artisticExpressionRuleId, name: "Artistic Expressions",
+            category: "artistic-expression", options: [], properties: {} }];
+    }
     // The reorganized native Warlock supplies selection rules, not option
     // lists. Its separately authored options identify the owner by parentClass.
     // Other class systems require an explicit category or system reference;
@@ -136,6 +149,22 @@ function normalizedSystems(definition) {
             .map(([name, item]) => systemFromObject(formatName(name), item));
     }
     return [];
+}
+
+// Stable fragment identities and display labels are shared by the class
+// panel navigation and independent option reference pages.
+const SYSTEM_LABELS = { patron: "Patrons", pact: "Pacts", invocation: "Invocations",
+    "artistic-expression": "Artistic Expressions" };
+export const classSystemLabel = system => SYSTEM_LABELS[system.category] || system.name;
+export function classSystemRoutes(definition) {
+    const keys = new Set();
+    return normalizedSystems(definition).map(system => {
+        const key = system.id || system.category || system.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        let fragment = "native-class-system-" + encodeURIComponent(key);
+        for (let suffix = 2; keys.has(fragment); suffix++) fragment = "native-class-system-" + encodeURIComponent(key) + "-" + suffix;
+        keys.add(fragment);
+        return { ...system, fragment, label: classSystemLabel(system) };
+    });
 }
 
 function findPresets(definition) {
@@ -170,17 +199,26 @@ function unwrapRule(result, id) {
  * Only invoked when the user expands an applicable customization system.
  */
 export async function discoverOwnedOptions(category, classId, {
-    searchRules, getRule, fingerprint = null
+    searchRules, getRule, fingerprint = null, ownerField = "parentClass", referencedIds = null
 }) {
     if (!NATIVE_ID.test(classId) || typeof searchRules !== "function"
         || typeof getRule !== "function") throw new Error("Native option discovery is unavailable.");
+    if (referencedIds !== null && (!Array.isArray(referencedIds) ||
+        !referencedIds.every(id => typeof id === "string" && NATIVE_ID.test(id)) ||
+        new Set(referencedIds).size !== referencedIds.length))
+        throw new Error("Invalid referenced option identities.");
+    const allowed = referencedIds === null ? null : new Set(referencedIds);
+    if (allowed?.size === 0) return [];
     const summaries = [];
+    const seen = new Set();
     let offset = 0;
     let total = null;
     do {
         const page = await searchRules({ category, limit: 100, offset });
-        if (!Array.isArray(page?.rules) || !Number.isInteger(page.total) || page.total < 0
-            || (fingerprint && page.fingerprint !== fingerprint)) {
+        if (!Array.isArray(page?.rules) || !Number.isInteger(page.total) || page.total < 0 ||
+            page.rules.length > 100 || offset + page.rules.length > page.total ||
+            (page.offset !== undefined && page.offset !== offset) ||
+            (fingerprint && page.fingerprint !== fingerprint)) {
             throw new Error("Native option catalog changed or returned invalid results.");
         }
         if (total !== null && total !== page.total) {
@@ -191,10 +229,13 @@ export async function discoverOwnedOptions(category, classId, {
             throw new Error("Native option catalog returned an incomplete page.");
         }
         for (const rule of page.rules) {
-            if (rule && rule.kind === category && NATIVE_ID.test(rule.id)) summaries.push(rule);
+            if (!rule || rule.kind !== category || typeof rule.id !== "string" || !NATIVE_ID.test(rule.id) || seen.has(rule.id))
+                throw new Error("Invalid or repeated option identity in catalog page.");
+            seen.add(rule.id);
+            if (!allowed || allowed.has(rule.id)) summaries.push(rule);
         }
         offset += page.rules.length;
-    } while (offset < total);
+    } while (offset < total && (!allowed || summaries.length < allowed.size));
 
     const owned = [];
     // Throttle individual reads: the catalog does not yet expose parentClass
@@ -206,16 +247,21 @@ export async function discoverOwnedOptions(category, classId, {
                 throw new Error("Native option catalog changed during loading.");
             }
             const loaded = unwrapRule(response, summary.id);
-            return loaded.definition.parentClass === classId
+            if (loaded.kind !== category) throw new Error("Native option kind changed during loading.");
+            return loaded.definition[ownerField] === classId
                 ? { id: summary.id, name: loaded.name,
                     minimumLevel: loaded.definition.minimumWarlockLevel ?? loaded.definition.availableAtWarlockLevel
-                        ?? loaded.definition.minimumClassLevel ?? loaded.definition.availableAtClassLevel ?? null,
-                    requiredPact: loaded.definition.requiredPact ?? null,
+                        ?? loaded.definition.minimumBardLevel ?? loaded.definition.minimumClassLevel
+                        ?? loaded.definition.availableAtClassLevel ?? loaded.definition.minimumLevel ?? null,
+                    ...(Object.hasOwn(loaded.definition, "requiredPact") ? { requiredPact: loaded.definition.requiredPact } : {}),
+                    repeatable: loaded.definition.repeatable ?? null,
+                    selectable: loaded.definition.selectable ?? null,
+                    rulesStatus: loaded.definition.rulesStatus ?? null,
                     description: loaded.definition.description ?? null } : null;
         }));
         owned.push(...resolved.filter(Boolean));
     }
-    return owned;
+    return owned.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 function appendRuleLink(container, id, { node, hrefForRule }) {
@@ -229,21 +275,33 @@ const mountedRead = element => {
     return () => !mounted || element.isConnected;
 };
 
+// The four approved Pact symbols are presentation hints, not membership or
+// mechanics. Unknown rule identities use the generic reference symbol.
+const PACT_ICONS = { "pact.warlock.blade": "sword", "pact.warlock.chain": "chain",
+    "pact.warlock.tome": "book", "pact.warlock.talisman": "pendant" };
+function selectionCard(option, { node, hrefForRule, category }) {
+    return node("article", { className: "native-class-option-overview" },
+        node("span", { className: "native-class-choice-symbol symbol-" +
+            (category === "pact" ? PACT_ICONS[option.id] ?? "reference" :
+                category === "artistic-expression" ? "art" : "reference"), attributes: { "aria-hidden": "true" } }),
+        node("h4", { text: option.name || displayOptionId(option.id) }),
+        ...(option.description ? [node("p", { text: option.description })] : []),
+        ...(Number.isInteger(option.minimumLevel) ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
+        ...(option.selectable === false ? [node("span", { className: "native-class-option-meta", text: "Not selectable" })] : []),
+        node("a", { className: "native-class-rule-link", text: `View ${option.name || displayOptionId(option.id)}`,
+            attributes: { href: hrefForRule(option.id) } }));
+}
 function renderOption(option, dependencies) {
-    if (dependencies.compactOverview) {
-        const { node, hrefForRule } = dependencies;
-        return node("li", { className: "native-class-customization-option",
-            attributes: { "data-option-id": option.id } },
-            node("article", { className: "native-class-option-overview" }, node("h4", { text: option.name || displayOptionId(option.id) }),
-            ...(option.description ? [node("p", { text: option.description })] : []),
-            node("a", { className: "native-class-rule-link", text: `View ${option.name || displayOptionId(option.id)}`,
-                attributes: { href: hrefForRule(option.id) } })));
-    }
     const { node, renderValue, getRule } = dependencies;
+    const compact = dependencies.compactOverview === true;
+    const card = compact ? selectionCard(option, dependencies) : null;
+    if (compact && !dependencies.inlinePreview) return node("li", { className: "native-class-customization-option",
+        attributes: { "data-option-id": option.id } }, card);
     const { id } = option;
     const name = option.name || displayOptionId(id);
     const row = node("li", { className: "native-class-customization-option", attributes: { "data-option-id": id } });
-    const displayName = node("summary", {}, node("strong", { text: name }),
+    if (card) row.append(card);
+    const displayName = node("summary", {}, node("strong", { text: compact ? "Quick rules" : name }),
         ...(option.minimumLevel !== null && option.minimumLevel !== undefined
             ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
         ...(option.requiredPact ? [node("span", { className: "native-class-option-meta",
@@ -261,11 +319,18 @@ function renderOption(option, dependencies) {
                 if (!current()) return;
                 const loaded = unwrapRule(result, id);
                 const title = displayName.querySelector?.("strong");
-                if (title) title.textContent = loaded.name;
-                else displayName.textContent = loaded.name;
+                if (!compact) {
+                    if (title) title.textContent = loaded.name;
+                    else displayName.textContent = loaded.name;
+                }
+                if (card) {
+                    const heading = card.querySelector?.("h4"), link = card.querySelector?.("a");
+                    if (heading) heading.textContent = loaded.name;
+                    if (link) link.textContent = "View " + loaded.name;
+                }
                 row.setAttribute("data-option-title", loaded.name);
-                detail.replaceChildren(node("a", { className: "native-class-rule-link",
-                    text: `View ${loaded.name} full reference`, attributes: { href: dependencies.hrefForRule(id) } }),
+                detail.replaceChildren(...(compact ? [] : [node("a", { className: "native-class-rule-link",
+                    text: `View ${loaded.name} full reference`, attributes: { href: dependencies.hrefForRule(id) } })]),
                     renderClassOptionContent({ id, name: loaded.name, kind: loaded.kind,
                         definition: loaded.definition }, { ...dependencies, embedded: true }));
             }).catch(() => {
@@ -273,13 +338,13 @@ function renderOption(option, dependencies) {
                 requested = false;
                 detail.replaceChildren(node("p", { text:
                     "Option detail unavailable. Close and reopen to retry, or open the full native rule." }));
-                appendRuleLink(detail, id, dependencies);
+                if (!compact) appendRuleLink(detail, id, dependencies);
             });
         });
     } else {
         detail.append(node("p", { text: "Open the native rule for its complete definition." }));
     }
-    if (typeof getRule !== "function") appendRuleLink(detail, id, dependencies);
+    if (typeof getRule !== "function" && !compact) appendRuleLink(detail, id, dependencies);
     disclosure.append(detail);
     row.append(disclosure);
     return row;
@@ -287,12 +352,40 @@ function renderOption(option, dependencies) {
 
 // Filters are exploratory reference aids. They do not test or commit a legal
 // character build; Core remains responsible for option eligibility.
+// Shared, nonmechanical directory presentation. Search preserves the existing DOM.
+function renderSelectionDirectory(options, systemName, dependencies) {
+    const { node } = dependencies;
+    const list = node("ul", { className: "native-class-customization-options native-class-choice-directory" },
+        ...options.map(option => renderOption(option, dependencies)));
+    // Preserve concise single-option pages; larger catalogs need search.
+    if (options.length <= (dependencies.inlinePreview ? 4 : 1)) return [list];
+    const search = node("input", { attributes: { type: "search",
+        "aria-label": "Filter " + systemName + " options by name", placeholder: "Find a rule" } });
+    const count = node("p", { className: "native-class-help", attributes: { role: "status", "aria-live": "polite" } });
+    const apply = () => {
+        const query = String(search.value ?? "").trim().toLowerCase();
+        let visible = 0;
+        options.forEach((option, index) => {
+            const match = !query || [option.name || displayOptionId(option.id), option.description].some(value =>
+                typeof value === "string" && value.toLowerCase().includes(query));
+            list.children[index].hidden = !match;
+            if (match) visible++;
+        });
+        count.textContent = visible + " of " + options.length + " entries" +
+            (visible === 0 ? " · No matching entries." : "");
+    };
+    search.addEventListener("input", apply);
+    apply();
+    return [node("div", { className: "native-class-option-filters" },
+        node("label", { className: "native-class-filter-field" },
+            node("span", { text: "Search " + systemName.toLowerCase() }), search)), count, list];
+}
+
 function renderOptionList(options, systemName, dependencies) {
     const { node, maximumClassLevel } = dependencies;
-    const smallSystem = dependencies.compactOverview || dependencies.category === "pact"
-        || systemName.toLowerCase() === "pact";
-    if (smallSystem) return [node("ul", { className: "native-class-customization-options" },
-        ...options.map(option => renderOption(option, dependencies)))];
+    const pactDirectory = dependencies.category === "pact" || systemName.toLowerCase() === "pact";
+    if (dependencies.compactOverview || pactDirectory) return renderSelectionDirectory(options, systemName,
+        { ...dependencies, compactOverview: true, inlinePreview: pactDirectory });
     const result = node("p", { className: "native-class-help", attributes: { role: "status", "aria-live": "polite" } });
     const search = node("input", { attributes: { type: "search",
         "aria-label": `Filter ${systemName} options by name`, placeholder: `Search ${systemName.toLowerCase()}` } });
@@ -327,6 +420,24 @@ function renderOptionList(options, systemName, dependencies) {
         controls.append(node("label", { className: "native-class-filter-field" },
             node("span", { text: "Pact prerequisite" }), pactFilter));
     }
+    let pactMode = null;
+    if (pactFilter) {
+        pactMode = node("select", { attributes: { "aria-label": "Pact prerequisite matching mode" } },
+            node("option", { text: "Pact-specific only", attributes: { value: "only" } }),
+            node("option", { text: "Pact-specific and generic", attributes: { value: "eligible" } }),
+            node("option", { text: "Generic only", attributes: { value: "generic" } }));
+        controls.append(node("label", { className: "native-class-filter-field" },
+            node("span", { text: "Pact availability" }), pactMode));
+    }
+    let repeatFilter = null;
+    if (options.some(option => typeof option.repeatable === "boolean")) {
+        repeatFilter = node("select", { attributes: { "aria-label": "Filter by repeatability" } },
+            node("option", { text: "All options", attributes: { value: "" } }),
+            node("option", { text: "Repeatable", attributes: { value: "yes" } }),
+            node("option", { text: "Not repeatable", attributes: { value: "no" } }));
+        controls.append(node("label", { className: "native-class-filter-field" },
+            node("span", { text: "Repeatability" }), repeatFilter));
+    }
     const list = node("ul", { className: "native-class-customization-options" },
         ...options.map(option => renderOption(option, dependencies)));
     const initialLimit = 12;
@@ -335,21 +446,26 @@ function renderOptionList(options, systemName, dependencies) {
         text: `Show all ${options.length} options`, className: "native-class-show-all",
         attributes: { type: "button", "aria-expanded": "false" }
     }) : null;
-    const empty = node("p", { className: "wiki-option-empty", text: "No Invocations match these filters." });
+    const empty = node("p", { className: "wiki-option-empty", text: `No ${systemName} match these filters.` });
     const reset = node("button", { text: "Clear filters", attributes: { type: "button" } });
     const applyFilter = () => {
         const query = String(search.value ?? "").trim().toLowerCase();
         const level = levelFilter?.value ? Number(levelFilter.value) : null;
         const pact = pactFilter?.value || "";
-        const filtersActive = Boolean(query || level !== null || pact);
+        const repeat = repeatFilter?.value || "";
+        const filtersActive = Boolean(query || level !== null || pact || repeat);
+        if (pactMode) pactMode.disabled = !pact || pact === "none";
         const matching = options.map((option, index) => {
             const matchesName = !query || option.id.toLowerCase().includes(query)
                 || (option.name || displayOptionId(option.id)).toLowerCase().includes(query)
                 || String(list.children[index].getAttribute("data-option-title") || "").toLowerCase().includes(query);
             const matchesLevel = level === null || !Number.isInteger(option.minimumLevel)
                 || option.minimumLevel <= level;
-            const matchesPact = !pact || (pact === "none" ? !option.requiredPact : option.requiredPact === pact);
-            return matchesName && matchesLevel && matchesPact;
+            const mode = pactMode?.value || "only";
+            const matchesPact = !pact || (pact === "none" || mode === "generic" ? option.requiredPact === null
+                : option.requiredPact === pact || (mode === "eligible" && option.requiredPact === null));
+            const matchesRepeat = !repeat || option.repeatable === (repeat === "yes");
+            return matchesName && matchesLevel && matchesPact && matchesRepeat;
         });
         const total = matching.filter(Boolean).length;
         let visible = 0;
@@ -373,11 +489,15 @@ function renderOptionList(options, systemName, dependencies) {
         search.value = "";
         if (levelFilter) levelFilter.value = "";
         if (pactFilter) pactFilter.value = "";
+        if (pactMode) pactMode.value = "only";
+        if (repeatFilter) repeatFilter.value = "";
         applyFilter(); search.focus?.();
     });
     search.addEventListener("input", applyFilter);
     levelFilter?.addEventListener("change", applyFilter);
     pactFilter?.addEventListener("change", applyFilter);
+    pactMode?.addEventListener("change", applyFilter);
+    repeatFilter?.addEventListener("change", applyFilter);
     applyFilter();
     const guidance = (levelFilter || pactFilter) ? node("p", { className: "native-class-help", text:
         "Shows options whose listed minimum level is at or below the selected class level. Other prerequisites still apply; this is not a character eligibility check." }) : null;
@@ -404,6 +524,7 @@ function renderSystem(system, dependencies) {
         node("summary", {}, node("span", { className: "native-class-system-heading" },
             summaryName, node("span", { className: "native-class-system-description", text: description })),
             summaryCount));
+    wrapper.classWikiSystem = { name: system.name, category: system.category, id: system.id, description };
     const body = node("div", { className: "native-class-customization-system-body" });
     const show = (name, options, properties) => {
         body.replaceChildren();
@@ -415,9 +536,14 @@ function renderSystem(system, dependencies) {
                 ...displayRequirements(node, renderValue, properties));
             body.append(rules);
         }
-        if (options.length) body.append(...renderOptionList(options, name, { ...dependencies,
+        const active = options.filter(option => option.selectable !== false);
+        const pending = options.filter(option => option.selectable === false);
+        if (active.length) body.append(...renderOptionList(active, name, { ...dependencies,
             category: system.category,
-            compactOverview: system.category === "patron" || name.toLowerCase() === "patron" }));
+            compactOverview: system.category === "patron" || system.category === "artistic-expression" || name.toLowerCase() === "patron" }));
+        else if (pending.length) body.append(node("p", { text: "No selectable options are currently published." }));
+        if (pending.length) body.append(node("h4", { text: "Published for reference — not selectable" }),
+            ...renderSelectionDirectory(pending, name, { ...dependencies, category: system.category, compactOverview: true }));
         if (system.id) appendRuleLink(body, system.id, dependencies);
         wrapper.setAttribute("data-options-ready", "true");
         dependencies.onOptionsRendered?.();
@@ -454,7 +580,7 @@ function renderSystem(system, dependencies) {
             requested = true;
             body.replaceChildren(node("p", { text: "Loading native customization system…" }));
             const current = mountedRead(wrapper);
-            Promise.resolve().then(() => getRule(system.id)).then(result => {
+            Promise.resolve().then(() => getRule(system.id)).then(async result => {
                 if (!current()) return;
                 const loaded = unwrapRule(result, system.id);
                 const source = loaded.definition;
@@ -464,7 +590,18 @@ function renderSystem(system, dependencies) {
                 if (Array.isArray(source.options) && source.options.length && !fromSource.options.length) {
                     properties.unlinkedOptions = source.options;
                 }
-                show(loaded.name, fromSource.options.length ? fromSource.options : system.options, properties);
+                if (system.category === "artistic-expression") {
+                    if (loaded.kind !== "rule" || (dependencies.classId && source.classId !== dependencies.classId))
+                        throw new Error("Expression system does not belong to this class.");
+                    if (!Array.isArray(source.expressionIds) || !source.expressionIds.every(id => typeof id === "string" && NATIVE_ID.test(id))
+                        || typeof dependencies.discoverOptions !== "function") throw new Error("Expression catalog relationship unavailable.");
+                    const allowed = new Set(source.expressionIds);
+                    const options = await dependencies.discoverOptions(system.category, source.expressionIds);
+                    if (!current()) return;
+                    show(loaded.name, options, properties);
+                    if (options.length !== allowed.size) body.append(node("p", { className: "native-class-help", text: "Some referenced Expressions are unavailable in this catalog." }));
+                    if (!options.length) body.append(node("p", { text: "No available Artistic Expressions." }));
+                } else show(loaded.name, fromSource.options.length ? fromSource.options : system.options, properties);
             }).catch(() => {
                 if (!current()) return;
                 requested = false;
@@ -570,7 +707,7 @@ function renderPublishedSelections(key, source, { node, renderValue }) {
 /** Display independently published options and presets without applying choices. */
 export function renderClassCustomizations(definition, dependencies) {
     const { node, renderValue, fallbackFields } = dependencies;
-    const systems = normalizedSystems(definition);
+    const systems = classSystemRoutes(definition);
     const presets = findPresets(definition);
     const extras = fallbackFields.filter(([, key]) => definition[key] !== undefined && definition[key] !== null
         && key !== "customizationSystems" && key !== "subclassPresets");
@@ -581,7 +718,12 @@ export function renderClassCustomizations(definition, dependencies) {
     if (systems.length) {
         wrapper.append(node("p", { className: "native-class-help", text:
             "Explore how this class is configured. These are rule references, not a character builder." }));
-        const panels = systems.map(system => renderSystem(system, dependencies));
+        const panels = systems.map(system => {
+            const panel = renderSystem(system, dependencies);
+            panel.setAttribute("id", system.fragment);
+            return panel;
+        });
+        wrapper.classWikiSystems = panels;
         // Show the first customization system without requiring a second click.
         // Independent rule discovery still happens only when that panel opens.
         if (panels.length) panels[0].open = true;
@@ -611,4 +753,48 @@ export function renderClassCustomizations(definition, dependencies) {
             node("h4", { text: "Existing subclass references" }), renderValue(definition.subclasses)));
     }
     return wrapper;
+}
+
+/** A nested catalog uses the same disclosure and record reader as class-level
+ * options. Relationship fields are explicitly declared by the source schema. */
+export function renderNestedClassOptions({ title, category, ownerId, ownerField, filter = () => true, referencedIds = null, compactOverview = false }, dependencies) {
+    const { node, searchRules, getRule, fingerprint } = dependencies;
+    const section = node("section", { className: "native-class-option-rules" },
+        node("h3", { text: title }));
+    const disclosure = node("details", {}, node("summary", { text: "Browse " + title.toLowerCase() }));
+    const body = node("div");
+    disclosure.append(body);
+    section.append(disclosure);
+    let requested = false;
+    disclosure.addEventListener("toggle", () => {
+        if (!disclosure.open || requested) return;
+        requested = true;
+        body.replaceChildren(node("p", { text: "Loading related native options…" }));
+        const current = mountedRead(disclosure);
+        Promise.resolve().then(async () => {
+            if (referencedIds !== null) {
+                if (!Array.isArray(referencedIds) || !referencedIds.every(id => typeof id === "string" && NATIVE_ID.test(id)))
+                    throw new Error("Invalid nested catalog relationship.");
+                if (!referencedIds.length) return [];
+            }
+            return discoverOwnedOptions(category, ownerId, { searchRules, getRule, fingerprint, ownerField, referencedIds });
+        }).then(options => {
+            if (!current()) return;
+            const allowed = referencedIds === null ? null : new Set(referencedIds);
+            const related = options.filter(option => (!allowed || allowed.has(option.id)) && filter(option));
+            const active = related.filter(option => option.selectable !== false);
+            const pending = related.filter(option => option.selectable === false);
+            body.replaceChildren(...(active.length ? renderOptionList(active, title, { ...dependencies, category, compactOverview })
+                : [node("p", { text: "No selectable related options are currently published." })]));
+            if (pending.length) body.append(node("h4", { text: "Published for reference — not selectable" }),
+                ...renderSelectionDirectory(pending, title, { ...dependencies, compactOverview: true }));
+            if (allowed && related.length !== allowed.size) body.append(node("p", { text: "Some referenced options are unavailable in this catalog." }));
+        }).catch(() => {
+            if (!current()) return;
+            requested = false;
+            body.replaceChildren(node("p", { text: "Related options unavailable. Close and reopen to retry." }));
+        });
+    });
+    disclosure.open = true;
+    return section;
 }

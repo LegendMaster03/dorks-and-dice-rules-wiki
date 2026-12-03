@@ -1,0 +1,296 @@
+// Isolated authoritative-interface fixture: real API adapter, reader, dispatcher and DOM.
+// This does not run a Rules Core host or prove production publication/cache invalidation.
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+import { installNativeReferenceApi } from "../src/RulesWiki.Web/wwwroot/rules-reference-api.js";
+import { createRulesetReader } from "../src/RulesWiki.Web/wwwroot/native-presentation.js";
+import { renderNativeDetail } from "../src/RulesWiki.Web/wwwroot/native-rule-detail.js";
+
+const dom = new JSDOM('<main id="reader"></main>', {
+    url: "https://site.test/rules/class.bard", pretendToBeVisual: true
+});
+for (const key of ["window", "document", "Element", "HTMLElement", "Node", "Event"])
+    globalThis[key] = dom.window[key];
+const mount = document.querySelector("#reader");
+const rulesetId = "first-party-001";
+let fingerprint = "a".repeat(64);
+const bardId = "class.bard", systemId = "rule.bard-artistic-expressions";
+const baseFeatureId = "class-feature.test.arbitrary-identity";
+const expression = i => ({
+    id: "artistic-expression.test.e" + i, kind: "artistic-expression",
+    name: "Expression " + i, parentClass: bardId, minimumBardLevel: 1,
+    description: "Authored Expression " + i,
+    castingMethodGrant: { methods: ["vocal"] }
+});
+const technique = i => ({
+    id: "artistic-technique.test.t" + i, kind: "artistic-technique", name: "Technique " + i,
+    parentExpression: expression(0).id, minimumBardLevel: 3,
+    description: "Authored Technique " + i, prerequisite: { minimumLevel: 1 }
+});
+const records = new Map();
+const add = record => records.set(record.id, record);
+const ids = Array.from({length: 16}, (_, i) => expression(i).id);
+add({ id: bardId, kind: "class", name: "Bard", definition: {
+    description: "Authored Bard", artisticExpressionRuleId: systemId,
+    spellcasting: { ability: "charisma" }, progression: [{ level: 1, featureGrants: [baseFeatureId] }]
+}});
+add({ id: baseFeatureId, kind: "class-feature", name: "Canonical base feature", parentClass: bardId,
+    description: "Base feature rules from the catalog." });
+add({ id: systemId, kind: "rule", name: "Artistic Expressions", classId: bardId, expressionIds: ids });
+for (let i = 0; i < ids.length; i++) add(expression(i));
+// Synthetic authored feature shapes exercise automatic Expression progression
+// separately from elective Techniques. No Bard balance decisions are implied.
+const expressionFeatureId = "class-feature.test.expression-advance";
+add({ id: expressionFeatureId, kind: "class-feature", name: "Authored linked feature",
+    description: "Feature detail supplied by the catalog." });
+records.get(expression(0).id).features = [
+    { level: 1, name: "Foundation", description: "Foundational Expression rule." },
+    { level: 8, name: "Ordinary improvement", description: "Granted by the Expression at this level." }
+];
+records.get(expression(0).id).progression = [
+    { level: 4, featureGrants: [expressionFeatureId] },
+    { level: 12, featureGrants: [expressionFeatureId] }
+];
+for (let i = 0; i < 105; i++) add(technique(i));
+add({ ...technique(106), parentExpression: expression(1).id });
+add({ ...expression(50), parentClass: "class.other" });
+const reads = [];
+const api = installNativeReferenceApi({ async operation(name, args) {
+    assert.equal(args[0], rulesetId);
+    if (name === "searchNativeRules") {
+        const { category, limit, offset } = args[1];
+        reads.push({ category, offset });
+        const matching = [...records.values()].filter(record => record.kind === category);
+        return { rulesetId, fingerprint, total: matching.length, offset, limit,
+            rules: matching.slice(offset, offset + limit).map(({ id, name, kind }) => ({id, name, kind})) };
+    }
+    if (name === "getNativeClassReference") {
+        const [ruleset, requestedFingerprint, id, inputs] = args;
+        assert.equal(ruleset, rulesetId);
+        reads.push({ preview: id, inputs });
+        const level = inputs.level ?? 2;
+        return { contractVersion: 1, rulesetId, fingerprint, ruleId: id,
+            preview: id === expression(16).id || id === specialty(0).id ? {
+                title: "Core supplied calculated reference", description: "Hypothetical fixture only",
+                controls: [{ key: "level", label: "Example level", kind: "number", value: level, min: 1, max: 20, step: 1, disabled: false },
+                    { key: "batchFlavor", label: "Example selection", kind: "choice", value: inputs.batchFlavor ?? 1,
+                        options: [{ value: 1, label: "First option from API" }, { value: 8, label: "Second option from API" }], group: "Advanced controls" }],
+                facts: [{ label: "Core supplied result", value: "Result from API for " + level }],
+                tables: [{ title: "Core supplied table", columns: ["Level", "Result"], rows: [[String(level), "Current authored output"]] }],
+                groups: [{ title: "Returned effects", cards: [{ title: "Returned effect " + level, description: "Current effect prose",
+                    facts: [{ label: "Returned magnitude", value: "Magnitude from API " + level }] }] }],
+                meters: [{ label: "Returned capacity", value: level, maximum: 20, unit: "units" }],
+                charts: [{ title: "Returned progression", xLabel: "Level", series: [{ name: "Returned series",
+                    points: [{x:1,y:2},{x:level,y:level+1}] }] }],
+                sizeComparisons: [{ title: "Returned dimensions", sizes: [{ label: "First size", width: 3, height: 3, depth: 3, unit: "ft",
+                    requiredCapacity: "Returned area", geometryEligible: level > 4, status: level > 4 ? "eligible" : "unavailable" }] }]
+            } : null };
+    }
+    if (name === "getNativeRule") {
+        reads.push({ detail: args[1] });
+        const record = records.get(args[1]);
+        if (!record) throw new Error("rule_not_found");
+        return { rulesetId, fingerprint, rule: { id: record.id, name: record.name,
+            kind: record.kind, definition: record } };
+    }
+    throw new Error("Unexpected operation: " + name);
+}});
+async function wait(predicate) {
+    for (let i = 0; i < 150; i++) {
+        if (predicate()) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.fail("Class reference did not settle: " + mount.textContent.slice(0, 1000));
+}
+async function open(id, withPreview = false) {
+    const context = { rulesetId, fingerprint };
+    const reader = createRulesetReader(api, context, withPreview ? { id: rulesetId, fingerprint,
+        capabilities: { read: true, write: false, classReferenceContractVersion: 1 } } : null);
+    await renderNativeDetail(mount, await reader.resolve(id), () => {}, null, { context, reader });
+    return reader;
+}
+await open(bardId);
+await wait(() => mount.querySelectorAll(".native-class-choice-directory li").length === 16);
+assert.equal(mount.querySelector("#native-class-overview").hidden, false);
+assert.equal(mount.querySelector("#native-class-customization").hidden, true);
+assert.equal(reads.some(read => read.detail === baseFeatureId), false, "Feature reads remain deferred on overview");
+mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
+await wait(() => mount.querySelector(".native-class-feature-short").textContent === "Canonical base feature");
+const categoryLink = [...mount.querySelectorAll(".native-class-navigation a")].find(link => link.textContent === "Artistic Expressions");
+assert.ok(categoryLink);
+categoryLink.click();
+assert.equal(mount.querySelector("#native-class-overview").hidden, true);
+assert.equal(mount.querySelector("#native-class-customization").hidden, false);
+assert.match(mount.textContent, /Authored Expression 0/);
+assert.equal(reads.some(read => read.detail === expression(50).id), false, "Unreferenced Expression must not be hydrated");
+const search = mount.querySelector('.native-class-choice-directory').parentElement.querySelector('input[type="search"]');
+assert.ok(search);
+search.value = "Expression 15";
+search.dispatchEvent(new Event("input", { bubbles: true }));
+assert.equal(mount.querySelectorAll(".native-class-choice-directory li:not([hidden])").length, 1);
+assert.equal(mount.querySelector(".native-class-choice-directory li:not([hidden]) a").getAttribute("href"),
+    "/rules/" + expression(15).id);
+
+// The nested catalog exercises the normal bounded page reads and exact reverse ownership.
+const staleReader = await open(expression(0).id);
+await wait(() => mount.querySelectorAll("[data-option-id]").length === 105);
+assert.ok(reads.some(read => read.category === "artistic-technique" && read.offset === 100));
+const featureSchedule = mount.querySelector(".native-class-option-progression");
+assert.ok(featureSchedule, "Expression has its own ordinary feature progression");
+assert.deepEqual([...featureSchedule.querySelectorAll("tbody th")].map(th => Number(th.textContent)), [1, 4, 8, 12]);
+assert.equal(featureSchedule.querySelectorAll('a[href="/rules/' + expressionFeatureId + '"]').length, 2);
+await wait(() => featureSchedule.textContent.includes("Authored linked feature"));
+assert.match(mount.querySelector(".native-class-linked-features").textContent, /Feature detail supplied by the catalog/);
+assert.match(mount.textContent, /Granted by the Expression at this level/);
+assert.equal(featureSchedule.querySelectorAll("[data-option-id]").length, 0);
+assert.equal(mount.querySelector('[data-option-id="' + expressionFeatureId + '"]'), null,
+    "Ordinary Expression features must not enter the elective Technique catalog");
+assert.equal(mount.querySelector('[data-option-id="' + technique(106).id + '"]'), null);
+let row = mount.querySelector('[data-option-id="' + technique(0).id + '"]');
+row.querySelector("details").open = true;
+await wait(() => row.textContent.includes("Authored Technique 0"));
+assert.match(row.textContent, /Prerequisites/);
+
+// Reconcile the V13 authored relationship, including nonselectable draft records
+// and a cross-parent record deliberately referenced in error.
+const specialty = (i, parentExpression, selectable) => ({
+    id: "artistic-specialization.test.s" + i, name: "Specialization " + i,
+    kind: "artistic-specialization", parentExpression, selectable,
+    progression: selectable ? [{ bardLevel: 3, description: "Initial specialty" },
+        { bardLevel: 6, description: "Improved specialty" }] : [],
+    rulesStatus: selectable ? "selected-for-playtest" : "design-pending"
+});
+add(specialty(0, expression(1).id, true));
+const specialtyFeatureId = "artistic-specialization-feature.test.linked";
+add({ id: specialtyFeatureId, kind: "artistic-specialization-feature", name: "Authored specialty feature",
+    parentSpecialization: specialty(0).id, minimumBardLevel: 6, description: "Authoritative feature content." });
+records.get(specialty(0).id).progression[1].featureIds = [specialtyFeatureId];
+add(specialty(1, expression(1).id, false));
+add(specialty(2, expression(2).id, true));
+add(specialty(3, expression(1).id, true)); // unreferenced: not in directory
+records.get(expression(1).id).specializationIds = [0,1,2].map(i => specialty(i).id);
+await open(expression(1).id);
+await wait(() => mount.querySelector('[data-option-id="' + specialty(1).id + '"]'));
+assert.ok(mount.querySelector('[data-option-id="' + specialty(0).id + '"]'));
+assert.match(mount.querySelector('[data-option-id="' + specialty(1).id + '"]').textContent, /Not selectable/);
+assert.equal(mount.querySelector('[data-option-id="' + specialty(2).id + '"]'), null);
+assert.equal(mount.querySelector('[data-option-id="' + specialty(3).id + '"]'), null);
+assert.equal(reads.some(read => read.detail === specialty(3).id), false, "Unreferenced Specialization must not be hydrated");
+assert.match(mount.textContent, /Some referenced options are unavailable/);
+await open(specialty(0).id);
+assert.equal(mount.querySelector("h2").textContent, specialty(0).name);
+await wait(() => mount.querySelector('[data-option-navigation="ready"]'));
+assert.deepEqual([...mount.querySelectorAll(".native-class-breadcrumbs li")].map(li => li.textContent),
+    ["Bard", "Expression 1", specialty(0).name]);
+assert.ok(mount.querySelector('.native-class-option-navigation a[href="/rules/' + bardId + '#native-class-progression"]'));
+assert.equal(mount.querySelector('.native-class-option-navigation a[aria-current="page"]').textContent, specialty(0).name);
+assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [3,6]);
+assert.match(mount.textContent, /Improved specialty/);
+await wait(() => mount.querySelector(".native-class-option-progression").textContent.includes("Authored specialty feature"));
+assert.match(mount.querySelector(".native-class-linked-features").textContent, /Authoritative feature content/);
+await open(specialtyFeatureId);
+assert.equal(mount.querySelector("h2").textContent, "Authored specialty feature");
+assert.ok(mount.querySelector('a[href="/rules/' + specialty(0).id + '"]'));
+await open(specialty(0).id);
+assert.ok(mount.querySelector('a[href="/rules/' + expression(1).id + '"]'));
+await open(specialty(1).id);
+assert.match(mount.textContent, /Not selectable/);
+assert.match(mount.textContent, /No progression is currently published/);
+assert.equal(mount.querySelector(".native-class-option-progression"), null);
+
+// Publish an isolated next snapshot through the same interface, with no renderer change.
+fingerprint = "b".repeat(64);
+add({ ...expression(16), features: [{ level: 11, name: "Revised ordinary feature", description: "Reclassified in the new snapshot." }] });
+records.get(systemId).expressionIds = [...ids.slice(1), expression(16).id];
+records.get(systemId).techniqueSelectionLevels = [10,14,18];
+records.get(systemId).specializationProgressionLevels = [3,6];
+records.get(specialty(0).id).progression = [{ bardLevel: 7, description: "Revised specialty advancement", featureIds: [specialtyFeatureId] }];
+records.get(specialtyFeatureId).minimumBardLevel = 7;
+records.get(specialtyFeatureId).name = "Renamed feature from Core";
+records.get(baseFeatureId).name = "Revised canonical base feature";
+records.get(specialtyFeatureId).description = "Updated authored feature content.";
+records.get(expression(1).id).specializationIds = [specialty(0).id];
+records.delete(specialty(1).id);
+records.delete(expression(0).id);
+add({ ...technique(106), id: "artistic-technique.test.new", parentExpression: expression(16).id,
+    description: "Changed mechanics", minimumBardLevel: 6, prerequisite: { minimumLevel: 2 } });
+await assert.rejects(() => staleReader.resolve(expression(1).id));
+await open(bardId);
+await wait(() => mount.querySelector('[data-option-id="' + expression(16).id + '"]'));
+assert.equal(mount.querySelector('[data-option-id="' + expression(0).id + '"]'), null);
+await wait(() => mount.querySelector('[data-artistic-schedule="techniqueSelectionLevels"][data-level="10"]'));
+mount.querySelector('.native-class-navigation a[href="#native-class-progression"]').click();
+await wait(() => mount.querySelector(".native-class-feature-short").textContent === "Revised canonical base feature");
+mount.querySelector('button[data-progression-view="artistic"]').click();
+assert.equal(mount.querySelector(".native-class-artistic-progression").hidden, false);
+assert.equal(mount.querySelector('[data-artistic-schedule="techniqueSelectionLevels"][data-level="10"]').textContent, "Scheduled");
+assert.equal(mount.querySelector('[data-artistic-schedule="specializationProgressionLevels"][data-level="6"]').textContent, "Scheduled");
+await open(expression(16).id);
+assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [11]);
+assert.match(mount.textContent, /Reclassified in the new snapshot/);
+assert.doesNotMatch(mount.textContent, /Ordinary improvement/);
+await wait(() => mount.querySelector('[data-option-id="artistic-technique.test.new"]'));
+row = mount.querySelector('[data-option-id="artistic-technique.test.new"]');
+assert.match(row.textContent, /Level 6\+/);
+row.querySelector("details").open = true;
+await wait(() => row.textContent.includes("Changed mechanics"));
+assert.match(row.textContent, /Prerequisites/);
+await open(expression(1).id);
+await wait(() => mount.querySelector('[data-option-id="' + specialty(0).id + '"]'));
+assert.equal(mount.querySelector('[data-option-id="' + specialty(1).id + '"]'), null);
+await open(specialty(0).id);
+assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [7]);
+assert.match(mount.textContent, /Revised specialty advancement/);
+assert.doesNotMatch(mount.textContent, /Improved specialty/);
+await wait(() => mount.querySelector(".native-class-option-progression").textContent.includes("Renamed feature from Core"));
+assert.match(mount.querySelector(".native-class-linked-features").textContent, /Updated authored feature content/);
+assert.doesNotMatch(mount.textContent, /Authoritative feature content/);
+// Reject an incorrectly owned independent feature rather than linking to it.
+records.get(specialtyFeatureId).parentSpecialization = specialty(2).id;
+fingerprint = "d".repeat(64);
+await open(specialty(0).id);
+await wait(() => mount.textContent.includes("Feature reference unavailable: " + specialtyFeatureId));
+assert.equal(mount.querySelector('.native-class-option-progression a[href="/rules/' + specialtyFeatureId + '"]'), null);
+records.get(specialtyFeatureId).parentSpecialization = specialty(0).id;
+fingerprint = "e".repeat(64);
+// Only an advertised capability activates calculated references, and every
+// input change sends a new pinned read. The consumer does not compute results.
+assert.equal(reads.some(read => read.preview), false);
+await open(expression(16).id, true);
+await wait(() => mount.textContent.includes("Result from API for 2"));
+const preview = mount.querySelector(".native-class-calculated-reference");
+const control = preview.querySelector('input[data-preview-input="level"]');
+control.value = "9";
+control.dispatchEvent(new Event("change", { bubbles: true }));
+assert.equal(preview.querySelector(".native-class-preview-results").hidden, true);
+await wait(() => preview.textContent.includes("Result from API for 9"));
+assert.equal(preview.querySelector(".native-class-preview-results").hidden, false);
+assert.ok(reads.some(read => read.preview === expression(16).id && read.inputs.level === 9));
+assert.match(preview.textContent, /Current authored output/);
+assert.match(preview.querySelector(".native-class-preview-card").textContent, /Magnitude from API 9/);
+assert.equal(preview.querySelector("meter").getAttribute("value"), "9");
+assert.equal(preview.querySelector("meter").getAttribute("max"), "20");
+assert.doesNotMatch(preview.textContent, /Magnitude from API 2/);
+assert.ok(preview.querySelector('.native-class-progression-chart circle[data-level="9"][data-value="10"]'));
+assert.equal(preview.querySelector(".native-class-preview-size").getAttribute("data-geometry-eligible"), "true");
+const advanced = preview.querySelector("details[data-preview-group]");
+advanced.open = true;
+const choice = advanced.querySelector("select");
+choice.value = "8";
+choice.dispatchEvent(new Event("change", { bubbles: true }));
+await wait(() => reads.some(read => read.preview === expression(16).id && read.inputs.batchFlavor === 8));
+await wait(() => preview.querySelector("select").value === "8" && preview.getAttribute("aria-busy") === null);
+assert.equal(preview.querySelector("details[data-preview-group]").open, true);
+fingerprint = "c".repeat(64);
+const staleControl = preview.querySelector('input[data-preview-input="level"]');
+staleControl.value = "10";
+staleControl.dispatchEvent(new Event("change", { bubbles: true }));
+await wait(() => preview.textContent.includes("Calculated reference unavailable"));
+assert.doesNotMatch(preview.textContent, /Result from API for 9/);
+await open(expression(16).id, true);
+await wait(() => mount.textContent.includes("Result from API for 2"));
+await open(specialty(0).id, true);
+await wait(() => mount.textContent.includes("Result from API for 2"));
+assert.ok(mount.querySelector(".native-class-progression-chart"));
+console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
+dom.window.close();

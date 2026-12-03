@@ -495,7 +495,7 @@ const paged = await discoverOwnedOptions("invocation", "class.example", {
         await Promise.resolve();
         activeReads--;
         const index = Number(id.split("-").at(-1));
-        return { fingerprint: "snapshot-b", rule: { id, name: `Example ${index}`,
+        return { fingerprint: "snapshot-b", rule: { id, name: `Example ${index}`, kind: "invocation",
             definition: { id, parentClass: index < 2 ? "class.example" : "class.other" } } };
     }
 });
@@ -506,6 +506,11 @@ await assert.rejects(discoverOwnedOptions("pact", "class.example", {
     fingerprint: "snapshot-b", searchRules: async () => ({ total: 0, rules: [] }),
     getRule: async () => { throw new Error("Unexpected read"); }
 }), /catalog changed or returned invalid results/);
+await assert.rejects(discoverOwnedOptions("pact", "class.example", {
+    fingerprint: "snapshot-b", searchRules: async () => ({ fingerprint: "snapshot-b", total: 2,
+        rules: [{ id: "pact.example", kind: "pact" }, { id: "pact.example", kind: "pact" }] }),
+    getRule: async () => { throw new Error("Unexpected detail read"); }
+}), /repeated option identity/);
 console.log("Native catalog pagination, bounded concurrency, and strict fingerprint matching OK");
 
 // Visual remediation contracts: progressive disclosure is an interaction, not
@@ -524,13 +529,16 @@ const visual = renderNativeClass(rule("Visual", {
         pactMagicSlotsRecover: "short-or-long-rest", anotherValue: "retained" }
 }), { renderValue });
 const sections = nodes(visual, el => el.tagName === "SECTION" && el.className.includes("native-class-section"));
-assert.ok(sections.findIndex(el => el.attrs.id === "native-class-customization")
-    < sections.findIndex(el => el.attrs.id === "native-class-progression"),
-    "Class-specific choices must appear ahead of detailed advancement");
+assert.ok(sections.some(el => el.attrs.id === "native-class-customization"),
+    "Class-specific choices must remain accessible as an independent panel");
+assert.ok(sections.some(el => el.attrs.id === "native-class-progression"),
+    "Detailed advancement must remain accessible as an independent panel");
 assert.match(visual.textContent, /Choose 2 from Arcana, History/);
 const visualThs = nodes(visual, el => el.tagName === "TH" && el.attrs.scope === "col");
-assert.equal(visualThs.filter(el => !el.className.includes("native-class-extra-column")).length, 7,
-    "Published class resource counts must be visible in the primary progression table");
+assert.ok(visualThs.some(el => el.textContent === "Invocations" && !el.hidden),
+    "Class resource counts must remain visible in the class progression view");
+assert.ok(visualThs.some(el => el.textContent === "Pact slots" && el.hidden),
+    "Spell resources belong in the separate magic view");
 const visualGroups = nodes(visual, el => el.className === "native-class-feature-level");
 assert.equal(visualGroups.length, 2);
 assert.equal(visualGroups[0].tagName, "DETAILS");
@@ -552,13 +560,14 @@ for (const callback of progressSection.listeners.get("click") ?? []) {
 assert.equal(visualGroups[0].open, true);
 assert.equal(visualFeature.open, true);
 assert.ok(visualGroups[0].classList.contains("is-selected"));
-const columnToggle = nodes(visual, el => el.tagName === "INPUT" &&
-    el.attrs["aria-label"] === "Show all progression columns")[0];
-assert.ok(columnToggle);
-columnToggle.checked = true;
-columnToggle.dispatch("change");
-assert.equal(nodes(visual, el => el.className.includes("native-class-table-scroll")
-    && el.classList.contains("is-expanded")).length, 1);
+const magicTab = nodes(visual, el => el.tagName === "BUTTON" && el.attrs["data-progression-view"] === "magic")[0];
+assert.ok(magicTab);
+magicTab.dispatch("click");
+assert.ok(visualThs.some(el => el.textContent === "Pact slots" && !el.hidden));
+assert.ok(visualThs.some(el => el.textContent === "Invocations" && el.hidden));
+const fullTab = nodes(visual, el => el.tagName === "BUTTON" && el.attrs["data-progression-view"] === "all")[0];
+fullTab.dispatch("click");
+assert.ok(visualThs.every(el => !el.hidden));
 assert.match(visual.textContent, /retained/, "Unrecognized class data must remain accessible");
 
 const manyOptions = Array.from({ length: 25 }, (_, index) => ({
@@ -596,7 +605,7 @@ const filterExample = renderNativeClass(rule("FilterExample", {
 }), { renderValue });
 const facetControls = nodes(filterExample, el => el.className === "native-class-option-filters")[0];
 const selectors = nodes(facetControls, el => el.tagName === "SELECT");
-assert.equal(selectors.length, 2, "Native prerequisites should expose level and Pact facets");
+assert.equal(selectors.length, 3, "Native prerequisites should expose level, Pact and availability-mode facets");
 assert.match(filterExample.textContent, /not a character eligibility check/);
 const filterRows = nodes(filterExample, el => el.className === "native-class-customization-option");
 selectors[0].value = "4";
@@ -609,6 +618,14 @@ selectors[1].value = "pact.warlock.chain";
 selectors[1].dispatch("change");
 assert.deepEqual(filterRows.filter(el => !el.hidden).map(el => el.attrs["data-option-id"]),
     ["invocation.example.chain"]);
+selectors[2].value = "eligible";
+selectors[2].dispatch("change");
+assert.deepEqual(filterRows.filter(el => !el.hidden).map(el => el.attrs["data-option-id"]),
+    ["invocation.example.general", "invocation.example.chain", "invocation.example.novice"]);
+selectors[2].value = "generic";
+selectors[2].dispatch("change");
+assert.deepEqual(filterRows.filter(el => !el.hidden).map(el => el.attrs["data-option-id"]),
+    ["invocation.example.general", "invocation.example.novice"]);
 selectors[1].value = "none";
 selectors[1].dispatch("change");
 assert.equal(filterRows.filter(el => !el.hidden).length, 2);

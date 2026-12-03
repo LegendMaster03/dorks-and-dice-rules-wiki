@@ -27,6 +27,7 @@ export function restoreMountedClassFragment(app, state, route, hash) {
         catch { return false; }
     }
     if (hash) return false;
+    root.showNativeClassOverview?.();
     scrollNativeClassTarget(root, 0);
     return true;
 }

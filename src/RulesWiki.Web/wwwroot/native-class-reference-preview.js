@@ -1,0 +1,225 @@
+import { renderProgressionChart } from "./native-class-progression-chart.js";
+// Generic presentation for Core-provided hypothetical reference controls and
+// results. The browser never implements a class-specific mechanical formula.
+const text = value => typeof value === "string";
+const finite = value => typeof value === "number" && Number.isFinite(value);
+const key = /^[a-z][a-zA-Z0-9]{0,39}$/;
+const validFacts = facts => Array.isArray(facts) && facts.length <= 100 &&
+    facts.every(f => f && text(f.label) && text(f.value));
+const optionalList = (items, limit, validate) => items == null ||
+    (Array.isArray(items) && items.length <= limit && items.every(validate));
+function validPreview(value) {
+    return value && text(value.title) && text(value.description) &&
+        Array.isArray(value.controls) && value.controls.length <= 16 &&
+        new Set(value.controls.map(c => c?.key)).size === value.controls.length &&
+        value.controls.every(c => c && key.test(c.key) && text(c.label) &&
+            (c.disabled === undefined || typeof c.disabled === "boolean") && (c.group == null || text(c.group)) &&
+            (c.kind === "boolean" ? typeof c.value === "boolean" :
+                c.kind === "choice" ? finite(c.value) && Array.isArray(c.options) && c.options.length > 0 &&
+                    c.options.length <= 100 && c.options.every(o => o && finite(o.value) && text(o.label)) &&
+                    new Set(c.options.map(o => o.value)).size === c.options.length && c.options.some(o => o.value === c.value) :
+                c.kind === "number" && [c.value,c.min,c.max,c.step].every(finite) &&
+                c.min <= c.value && c.value <= c.max && c.step > 0)) &&
+        validFacts(value.facts) &&
+        optionalList(value.groups, 20, g => g && text(g.title) &&
+            Array.isArray(g.cards) && g.cards.length <= 100 &&
+            g.cards.every(c => c && text(c.title) && (c.description == null || text(c.description)) && validFacts(c.facts))) &&
+        optionalList(value.meters, 20, m => m && text(m.label) && text(m.unit) &&
+            finite(m.value) && finite(m.maximum) && m.maximum > 0 && m.value >= 0 && m.value <= m.maximum) &&
+        optionalList(value.sizeComparisons, 20, g => g && text(g.title) &&
+            Array.isArray(g.sizes) && g.sizes.length > 0 && g.sizes.length <= 30 &&
+            g.sizes.every(s => s && text(s.label) && text(s.unit) && text(s.requiredCapacity) &&
+                text(s.status) && typeof s.geometryEligible === "boolean" &&
+                [s.width,s.height,s.depth].every(n => finite(n) && n > 0))) &&
+        optionalList(value.charts, 20, chart => chart && text(chart.title) && text(chart.xLabel) &&
+            Array.isArray(chart.series) && chart.series.length <= 12 && chart.series.every(s => s && text(s.name) &&
+                Array.isArray(s.points) && s.points.length <= 200 && s.points.every(p => p && finite(p.x) && finite(p.y) && p.y >= 0))) &&
+        Array.isArray(value.tables) && value.tables.length <= 20 &&
+        value.tables.every(t => t && text(t.title) && Array.isArray(t.columns) &&
+            t.columns.length > 0 && t.columns.length <= 30 && t.columns.every(text) &&
+            Array.isArray(t.rows) && t.rows.length <= 200 &&
+            t.rows.every(row => Array.isArray(row) && row.length === t.columns.length && row.every(text)));
+}
+const element = (tag, content, attrs = {}) => {
+    const el = document.createElement(tag);
+    if (content !== undefined) el.textContent = content;
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+    return el;
+};
+export function renderClassReferencePreview(reader, ruleId) {
+    if (typeof reader?.classReference !== "function") return null;
+    const section = element("section", undefined, { class: "native-class-calculated-reference" });
+    section.hidden = true;
+    const status = element("p", "", { role: "status", "aria-live": "polite", class: "native-class-help" });
+    const content = element("div");
+    section.append(status, content);
+    let revision = 0;
+    let lastInputs = {};
+    async function load(inputs) {
+        const request = ++revision;
+        status.textContent = "Loading current Core reference…";
+        section.setAttribute("aria-busy", "true");
+        // Keep input controls available, but never present old results as if
+        // they applied to newly changed inputs.
+        for (const old of content.querySelectorAll(".native-class-preview-results")) old.hidden = true;
+        try {
+            const value = await reader.classReference(ruleId, { ...inputs });
+            if (request !== revision || !section.isConnected) return;
+            if (value === null) {
+                content.replaceChildren();
+                section.hidden = true;
+                return;
+            }
+            if (!validPreview(value)) throw new Error("Invalid reference preview.");
+            section.hidden = false;
+            lastInputs = Object.fromEntries(value.controls.map(c => [c.key, c.value]));
+            const focusKey = document.activeElement?.getAttribute?.("data-preview-input");
+            const heading = element("h4", value.title);
+            const description = element("p", value.description);
+            const controls = element("div", undefined, { class: "native-class-preview-controls" });
+            const groupStates = new Map([...content.querySelectorAll("details[data-preview-group]")]
+                .map(detail => [detail.getAttribute("data-preview-group"), detail.open]));
+            const groupedControls = new Map();
+            for (const control of value.controls) {
+                const label = element("label", undefined, { class: "native-class-preview-control" });
+                label.append(element("span", control.label));
+                const input = element(control.kind === "choice" ? "select" : "input", undefined, { "data-preview-input": control.key });
+                if (control.kind === "choice") {
+                    for (const choice of control.options)
+                        input.append(element("option", choice.label, { value: choice.value }));
+                    input.value = String(control.value);
+                } else if (control.kind === "boolean") {
+                    input.type = "checkbox";
+                    input.checked = control.value;
+                } else {
+                    // A compact range is a display choice; bounds and values
+                    // are returned by Core. Decimal/wide ranges use number inputs.
+                    input.type = control.step === 1 && control.max - control.min <= 100 ? "range" : "number";
+                    input.min = String(control.min);
+                    input.max = String(control.max);
+                    input.step = String(control.step);
+                    input.value = String(control.value);
+                    const output = element("output", String(control.value));
+                    label.append(output);
+                    input.addEventListener("input", () => { output.textContent = input.value; });
+                }
+                input.disabled = control.disabled === true;
+                input.addEventListener("change", () => {
+                    const next = control.kind === "choice" ? Number(input.value) :
+                        input.type === "checkbox" ? input.checked : input.valueAsNumber;
+                    if (typeof next === "number" && (!finite(next) || !input.checkValidity())) {
+                        status.textContent = "Enter a value within the supplied bounds.";
+                        return;
+                    }
+                    lastInputs = { ...lastInputs, [control.key]: next };
+                    load(lastInputs);
+                });
+                label.append(input);
+                if (control.group) {
+                    if (!groupedControls.has(control.group)) {
+                        const disclosure = element("details", undefined, { class: "native-class-preview-control-group", "data-preview-group": control.group });
+                        disclosure.open = groupStates.get(control.group) ?? false;
+                        const body = element("div", undefined, { class: "native-class-preview-controls" });
+                        disclosure.append(element("summary", control.group), body);
+                        groupedControls.set(control.group, { disclosure, body });
+                    }
+                    groupedControls.get(control.group).body.append(label);
+                } else controls.append(label);
+            }
+            const disclosures = [...groupedControls.values()].map(group => group.disclosure);
+            const facts = element("dl", undefined, { class: "native-class-preview-facts" });
+            for (const fact of value.facts) {
+                const item = element("div");
+                item.append(element("dt", fact.label), element("dd", fact.value));
+                facts.append(item);
+            }
+            const tables = value.tables.map(table => {
+                const wrap = element("div", undefined, { class: "native-class-table-scroll", role: "region", tabindex: "0", "aria-label": table.title });
+                const grid = element("table", undefined, { class: "native-class-option-progression" });
+                const head = element("thead"), header = element("tr");
+                for (const column of table.columns) header.append(element("th", column, { scope: "col" }));
+                head.append(header);
+                const body = element("tbody");
+                for (const row of table.rows) {
+                    const tr = element("tr");
+                    row.forEach((cell, index) => tr.append(element(index === 0 ? "th" : "td", cell, index === 0 ? { scope: "row" } : {})));
+                    body.append(tr);
+                }
+                grid.append(element("caption", table.title), head, body);
+                wrap.append(grid);
+                return wrap;
+            });
+            const meters = (value.meters ?? []).map(m => {
+                const region = element("div", undefined, { class: "native-class-preview-meter" });
+                const label = element("div", undefined, { class: "native-class-preview-meter-label" });
+                label.append(element("span", m.label), element("strong", m.value + " / " + m.maximum + " " + m.unit));
+                const meter = element("meter", undefined, { min: 0, max: m.maximum, value: m.value, "aria-label": m.label });
+                region.append(label, meter);
+                return region;
+            });
+            const groups = (value.groups ?? []).map(group => {
+                const region = element("section", undefined, { class: "native-class-preview-group" });
+                region.append(element("h4", group.title));
+                if (!group.cards.length) region.append(element("p", "No entries are currently published."));
+                const grid = element("div", undefined, { class: "native-class-preview-card-grid" });
+                for (const card of group.cards) {
+                    const article = element("article", undefined, { class: "native-class-preview-card" });
+                    article.append(element("h5", card.title));
+                    if (card.description) article.append(element("p", card.description));
+                    const details = element("dl");
+                    for (const fact of card.facts) {
+                        const item = element("div");
+                        item.append(element("dt", fact.label), element("dd", fact.value));
+                        details.append(item);
+                    }
+                    article.append(details);
+                    grid.append(article);
+                }
+                region.append(grid);
+                return region;
+            });
+            const sizes = (value.sizeComparisons ?? []).map(group => {
+                const region = element("section", undefined, { class: "native-class-preview-size-group" });
+                region.append(element("h4", group.title));
+                const grid = element("div", undefined, { class: "native-class-preview-size-grid" });
+                // Only illustrative scale is calculated here; no geometry test or
+                // capacity calculation is performed by the presentation.
+                const max = Math.max(...group.sizes.map(s => Math.max(s.width, s.height, s.depth)));
+                for (const size of group.sizes) {
+                    const item = element("article", undefined, { class: "native-class-preview-size",
+                        "data-geometry-eligible": size.geometryEligible });
+                    const art = element("div", undefined, { class: "native-class-envelope-art", "aria-hidden": "true" });
+                    const box = element("div", undefined, { class: "native-class-envelope-box" });
+                    box.style.setProperty("--envelope-width", (size.width / max * 76) + "%");
+                    box.style.setProperty("--envelope-height", (size.height / max * 76) + "%");
+                    box.style.setProperty("--envelope-depth", (size.depth / max * 12) + "px");
+                    art.append(box);
+                    item.append(art, element("strong", size.label), element("small", size.width + " × " + size.height + " × " + size.depth + " " + size.unit),
+                        element("small", size.requiredCapacity), element("span", size.status.replace(/-/g, " "), { class: "native-class-envelope-status" }));
+                    grid.append(item);
+                }
+                region.append(grid);
+                return region;
+            });
+            const charts = (value.charts ?? []).map(chart => renderProgressionChart(chart.title, chart.series, chart.xLabel)).filter(Boolean);
+            const results = element("div", undefined, { class: "native-class-preview-results" });
+            results.append(facts, ...meters, ...sizes, ...groups, ...charts, ...tables);
+            content.replaceChildren(heading, description, controls, ...disclosures, results);
+            if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
+            status.textContent = "";
+        } catch {
+            if (request !== revision || !section.isConnected) return;
+            section.hidden = false;
+            // Do not leave old results visible after a failed snapshot read.
+            const retry = element("button", "Retry current reference", { type: "button" });
+            retry.addEventListener("click", () => load(lastInputs));
+            content.replaceChildren(retry);
+            status.textContent = "Calculated reference unavailable. Reload the rule if the Core catalog has changed.";
+        } finally {
+            if (request === revision) section.removeAttribute("aria-busy");
+        }
+    }
+    // Defer until the staged native renderer is mounted.
+    Promise.resolve().then(() => load({}));
+    return section;
+}

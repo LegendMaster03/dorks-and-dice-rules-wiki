@@ -61,6 +61,11 @@ const pact = systems.find(system => system.querySelector("summary strong").textC
 pact.querySelector("summary").click();
 await wait(() => pact.querySelectorAll(".native-class-customization-option-detail").length === 4);
 assert.equal(pact.querySelectorAll("input, select").length, 0);
+assert.equal(pact.querySelectorAll(".native-class-choice-directory .native-class-option-overview").length, 4);
+assert.ok(pact.querySelector('[data-option-id="pact.warlock.blade"] .symbol-sword'));
+assert.ok(pact.querySelector('[data-option-id="pact.warlock.chain"] .symbol-chain'));
+assert.ok(pact.querySelector('[data-option-id="pact.warlock.tome"] .symbol-book'));
+assert.ok(pact.querySelector('[data-option-id="pact.warlock.talisman"] .symbol-pendant'));
 const blade = pact.querySelector('[data-option-id="pact.warlock.blade"]');
 blade.querySelector("summary").click();
 await wait(() => blade.querySelector(".native-class-option-improvement"));
@@ -89,10 +94,14 @@ window.history.back();
 await wait(() => window.location.hash.endsWith("contact-patron")
     && root.querySelector(".native-class-table tr.is-selected")?.getAttribute("data-class-level") === "9");
 assert.equal(document.querySelector(".native-class-reference"), root, "History must retain the mounted class");
-for (const name of ["Invocations", "Cantrips", "Spells known", "Pact slots", "Slot level"]) {
-    const header = [...root.querySelectorAll(".native-class-table thead th")].find(header => header.textContent === name);
-    assert.ok(header && !header.classList.contains("native-class-extra-column"), `${name} must be visible by default`);
-}
+const headerFor = name => [...root.querySelectorAll(".native-class-table thead th")].find(header => header.textContent === name);
+assert.equal(headerFor("Invocations").hidden, false);
+for (const name of ["Cantrips", "Spells known", "Pact slots", "Slot level"]) assert.equal(headerFor(name).hidden, true);
+root.querySelector('button[data-progression-view="magic"]').click();
+assert.equal(headerFor("Invocations").hidden, true);
+for (const name of ["Cantrips", "Spells known", "Pact slots", "Slot level"]) assert.equal(headerFor(name).hidden, false);
+root.querySelector('button[data-progression-view="all"]').click();
+for (const name of ["Invocations", "Cantrips", "Spells known", "Pact slots", "Slot level"]) assert.equal(headerFor(name).hidden, false);
 assert.deepEqual([...root.querySelectorAll(".native-class-table tbody tr")]
     .filter(row => row.textContent.includes("Ability Score Improvement")).map(row => Number(row.getAttribute("data-class-level"))), [4, 8, 12, 16, 19]);
 const levelText = level => root.querySelector(`.native-class-table tbody tr[data-class-level="${level}"]`).textContent;

@@ -1,8 +1,9 @@
 import { scrollNativeClassTarget } from "./native-class-navigation.js";
-import { renderClassCustomizations, discoverOwnedOptions } from "./native-class-customization.js";
+import { renderClassCustomizations, discoverOwnedOptions, classSystemLabel } from "./native-class-customization.js";
 import { createClassReturnState } from "./native-class-view-state.js";
 import { ruleParagraphs } from "./native-class-option-detail.js";
 import { readingKey } from "./rules-context.js";
+import { renderProgressionChart } from "./native-class-progression-chart.js";
 // Native class reference. The class document and linked feature records are
 // authoritative; this renderer only presents their contents.
 const CLASS_STYLE_ID = "rules-wiki-native-class-styles";
@@ -12,7 +13,7 @@ const EXCLUDED_PROGRESS_COLUMNS = new Set([
     // Named milestone arrays are rendered dynamically, not as Warlock-specific columns.
 ]);
 const CORE_FIELDS = [
-    ["Hit Die", "hitDie"], ["Spellcasting ability", "spellcastingAbility"],
+    ["Hit Die", "hitDie"], ["Spellcasting ability", "spellcastingAbility"], ["Attack progression", "attackProgression"],
     ["Saving throws", "savingThrowProficiencies"], ["Armor training", "armorProficiencies"],
     ["Weapon training", "weaponProficiencies"], ["Skill choices", "skillChoices"]
 ];
@@ -30,6 +31,12 @@ const PREFERRED_COLUMNS = ["proficiencyBonus", "pactSlots", "pactSlotLevel",
     "channelDivinityUses", "wildShapeCharges", "cantripsKnown", "ordinaryCantripsKnown",
     "ordinarySpellsKnown", "leveledSpellsKnown", "weaponMasteryChoices"];
 const expandedName = key => COLUMN_LABELS[key] ?? label(key);
+// Column membership follows the published class progression schema, not the
+// class name. Presentation groups do not imply additional grants or costs.
+const MAGIC_COLUMNS = new Set(["pactSlots", "pactSlotLevel", "ordinaryCantripsKnown",
+    "ordinarySpellsKnown", "cantripsKnown", "leveledSpellsKnown", "maximumSpellAccessLevel",
+    "mysticArcanumSpellLevels", "mysticArcanumLevels", "mysticArcanumSpellLevel"]);
+const isMagicColumn = key => MAGIC_COLUMNS.has(key) || key.startsWith("spellSlotsBySpellLevel:");
 const CUSTOMIZATION_FIELDS = [
     ["Class options", "classOptions"],
     ["Wizard specialization", "wizardSpecialization"],
@@ -113,13 +120,15 @@ function renderSummary(definition, presentation, renderValue) {
             node("dt", { text: field.label }), node("dd", {}, field.label === "Hit Die" ? valueLabel(field.value) : renderValue(field.value))));
         return section("native-class-traits", "Class traits", grid);
     }
-    const traits = CORE_FIELDS.filter(([, key]) => definition[key] !== undefined && definition[key] !== null);
+    const traits = CORE_FIELDS.filter(([, key]) => (definition[key] !== undefined && definition[key] !== null)
+        || (key === "spellcastingAbility" && definition.spellcasting?.ability));
     const summary = section("native-class-traits", "Class traits");
     const grid = node("dl", { className: "native-class-traits" });
     for (const [heading, key] of traits) {
-        const choices = definition[key];
+        const choices = definition[key] ?? (key === "spellcastingAbility" ? definition.spellcasting?.ability : undefined);
         const count = choices?.count ?? choices?.choose;
-        const value = key === "skillChoices" && Number.isInteger(count) && Array.isArray(choices?.from)
+        const value = key === "skillChoices" && Number.isInteger(count) && typeof choices?.from === "string"
+            ? `Choose ${count} from ${choices.from}` : key === "skillChoices" && Number.isInteger(count) && Array.isArray(choices?.from)
             ? `Choose ${count} from ${choices.from.map(skill => {
                 const identity = String(skill);
                 return label(identity.startsWith("skill.") ? identity.slice(6) : identity);
@@ -141,6 +150,10 @@ function scalarColumns(rows) {
 }
 
 function progressionCell(row, key) {
+    if (key.startsWith("spellSlotsBySpellLevel:")) {
+        const value = row.spellSlotsBySpellLevel?.[Number(key.split(":")[1])];
+        return Number.isInteger(value) && value > 0 ? value : "—";
+    }
     if (key === "baseAttackBonus") return row.baseAttackBonus ?? "—";
     if (["fortitude", "reflex", "will"].includes(key)) return row.baseSaves?.[key] ?? "—";
     const value = row[key];
@@ -161,7 +174,45 @@ function relatedFeatureLinks(row, hrefForRule) {
 
 // Show each published level row as supplied; feature definitions are separate
 // records and must not be invented from names or table cells.
-function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation = null) {
+// The selection-system record owns these schedules. A milestone is an
+// opportunity or scheduled progression occurrence, not proof of eligibility.
+function renderArtisticProgression({ id, classId, getRule, fingerprint }, rows, hrefForRule) {
+    const section = node("section", { className: "native-class-artistic-progression" },
+        node("h4", { text: "Artistic progression" }));
+    const content = node("div", {}, node("p", { text: "Loading artistic advancement rules…" }));
+    section.append(content, node("a", { text: "Full artistic advancement rules", attributes: { href: hrefForRule(id) } }));
+    const fields = [["specializationProgressionLevels", "Specialization progression"],
+        ["techniqueSelectionLevels", "Technique selection opportunities"]];
+    Promise.resolve().then(() => getRule(id)).then(envelope => {
+        const record = envelope?.rule;
+        const source = record?.definition?.definition ?? record?.definition;
+        if (record?.id !== id || record.kind !== "rule" || source?.classId !== classId ||
+            (fingerprint && envelope.fingerprint !== fingerprint))
+            throw new Error("Artistic advancement record mismatch.");
+        const schedules = fields.filter(([key]) => Array.isArray(source[key]) &&
+            source[key].every(level => Number.isSafeInteger(level) && level > 0));
+        if (!schedules.length) {
+            content.replaceChildren(node("p", { text: "No structured artistic advancement schedule is currently published." }));
+            return;
+        }
+        const levels = [...new Set([...rows.map(row => row.level), ...schedules.flatMap(([key]) => source[key])])]
+            .sort((a,b) => a-b);
+        const table = node("table", { className: "native-class-option-progression" },
+            node("thead", {}, node("tr", {}, node("th", { text: "Class level", attributes: { scope: "col" } }),
+                ...schedules.map(([, title]) => node("th", { text: title, attributes: { scope: "col" } })))),
+            node("tbody", {}, ...levels.map(level => node("tr", {},
+                node("th", { text: level, attributes: { scope: "row" } }),
+                ...schedules.map(([key]) => node("td", { text: source[key].includes(level) ? "Scheduled" : "—",
+                    attributes: { "data-artistic-schedule": key, "data-level": level } }))))));
+        content.replaceChildren(...(typeof source.description === "string" ? ruleParagraphs(source.description, node) : []),
+            node("div", { className: "native-class-table-scroll", attributes: { role: "region", tabindex: "0",
+                "aria-label": "Artistic advancement schedule" } }, table),
+            node("p", { className: "native-class-help", text: "Selection and progression depend on the applicable Expression and published prerequisites." }));
+    }).catch(() => content.replaceChildren(node("p", { text: "Artistic advancement reference unavailable." })));
+    return section;
+}
+
+function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation = null, artisticSystem = null) {
     if (!rows.length) return { sectionNode: section("native-class-progression", "Class advancement",
         node("p", { text: "This class has no structured advancement table." })) };
     const keys = ["level", "featureGrants", ...PREFERRED_COLUMNS,
@@ -169,6 +220,15 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
         ...[...new Set(rows.flatMap(row => Object.keys(row).filter(key =>
             /Milestones$/.test(key) && Array.isArray(row[key]) && row[key].every(item => typeof item === "string"))))],
         ...scalarColumns(rows)];
+    const slotsPublished = rows.some(row => Array.isArray(row.spellSlotsBySpellLevel));
+    const magicPublished = slotsPublished || keys.some(key => isMagicColumn(key) &&
+        rows.some(row => row[key] !== undefined));
+    const splitViews = !presentation && (magicPublished || artisticSystem);
+    if (splitViews && slotsPublished) {
+        const slotTiers = Math.max(0, ...rows.map(row =>
+            Array.isArray(row.spellSlotsBySpellLevel) ? row.spellSlotsBySpellLevel.length : 0));
+        for (let i = 0; i < slotTiers; i++) keys.push("spellSlotsBySpellLevel:" + i);
+    }
     const seen = new Set();
     const candidates = keys.filter(key => !seen.has(key) && seen.add(key));
     const displayed = candidates.filter(key => key === "level" || key === "featureGrants"
@@ -181,20 +241,20 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     head.append(node("tr", {}, ...displayed.map(key => node("th", {
         text: key === "level" ? "Level" : key === "featureGrants" ? "Features" :
             key === "baseAttackBonus" ? "BAB" : ["fortitude", "reflex", "will"].includes(key)
-                ? label(key) : expandedName(key),
-        className: focused.has(key) ? "" : "native-class-extra-column",
-        attributes: { scope: "col" }
+                ? label(key) : key.startsWith("spellSlotsBySpellLevel:") ? "Slot " + (Number(key.split(":")[1]) + 1) : expandedName(key),
+        className: splitViews || focused.has(key) ? "" : "native-class-extra-column",
+        attributes: { scope: "col", "data-progression-column": key }
     }))));
     const body = node("tbody");
     const levelRows = new Map();
     for (const row of rows) {
         const tr = node("tr", { attributes: { "data-class-level": row.level } });
         for (const key of displayed) {
-            const extra = focused.has(key) ? "" : "native-class-extra-column";
+            const extra = splitViews || focused.has(key) ? "" : "native-class-extra-column";
             if (key === "level") {
-                tr.append(node("th", { text: row.level, attributes: { scope: "row" } }));
+                tr.append(node("th", { text: row.level, attributes: { scope: "row", "data-progression-column": key } }));
             } else if (key === "featureGrants") {
-                const cell = node("td", { className: "native-class-table-features" });
+                const cell = node("td", { className: "native-class-table-features", attributes: { "data-progression-column": key } });
                 for (const id of row.featureGrants ?? []) {
                     const link = node("a", { text: featureName(id), className: "native-class-feature-short",
                         attributes: { href: `#${featureAnchor(id, row.level, firstLevel)}` } });
@@ -209,7 +269,7 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
                 if (!cell.children.length) cell.textContent = "—";
                 tr.append(cell);
             } else {
-                tr.append(node("td", { className: extra, text: progressionCell(row, key) }));
+                tr.append(node("td", { className: extra, text: progressionCell(row, key), attributes: { "data-progression-column": key } }));
             }
         }
         body.append(tr);
@@ -222,7 +282,33 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     const sectionNode = section("native-class-progression", "Class advancement",
         node("p", { className: "native-class-help", text: "Follow a feature link to read its rules. Additional progression statistics remain available below." }));
     const controls = node("div", { className: "native-class-controls" });
-    if (displayed.some(key => !focused.has(key))) {
+    const artistic = artisticSystem ? renderArtisticProgression(artisticSystem, rows, hrefForRule) : null;
+    if (splitViews) {
+        const modes = [["class", "Class & features"],
+            ...(artistic ? [["artistic", "Artistic progression"]] : []),
+            ...(magicPublished ? [["magic", slotsPublished ? "Spellcasting" : "Pact Magic"]] : []),
+            ["all", "Full table"]];
+        const group = node("div", { className: "native-class-progression-tabs", attributes: { role: "group", "aria-label": "Progression view" } });
+        const buttons = new Map();
+        const apply = mode => {
+            wrap.setAttribute("data-progression-view", mode);
+            wrap.hidden = mode === "artistic";
+            if (artistic) artistic.hidden = mode !== "artistic" && mode !== "all";
+            for (const [value, button] of buttons) button.setAttribute("aria-pressed", String(value === mode));
+            const visible = key => key === "level" || mode === "all" ||
+                (mode === "magic" ? isMagicColumn(key) : !isMagicColumn(key));
+            for (const tr of [head.children[0], ...body.children])
+                for (let i = 0; i < displayed.length; i++) tr.children[i].hidden = !visible(displayed[i]);
+        };
+        for (const [value, title] of modes) {
+            const button = node("button", { text: title, attributes: { type: "button", "data-progression-view": value },
+                onClick: () => apply(value) });
+            buttons.set(value, button);
+            group.append(button);
+        }
+        controls.append(group);
+        apply("class");
+    } else if (displayed.some(key => !focused.has(key))) {
         const extended = node("input", { attributes: { type: "checkbox", "aria-label": "Show all progression columns" } });
         extended.addEventListener("change", () => wrap.classList.toggle("is-expanded", extended.checked));
         controls.append(node("label", { className: "native-class-columns-toggle" }, extended,
@@ -230,7 +316,20 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     }
     if (controls.children.length) sectionNode.append(controls);
     sectionNode.append(wrap);
-    if (rows.some(row => Array.isArray(row.spellSlotsBySpellLevel))) {
+    if (artistic) sectionNode.append(artistic);
+    if (!presentation) {
+        const seriesFor = key => ({ name: expandedName(key),
+            points: rows.filter(row => Number.isFinite(row[key])).map(row => ({ x: row.level, y: row[key] })) });
+        // The field map selects presentation groups, not values or level thresholds.
+        for (const [title, keys] of [["Invocation progression", ["invocationsElectiveTotal"]],
+            ["Pact Magic progression", ["pactSlots", "pactSlotLevel"]]]) {
+            const chart = renderProgressionChart(title, keys.map(seriesFor));
+            if (chart) sectionNode.append(chart);
+        }
+    }
+    if (splitViews && slotsPublished) sectionNode.append(node("p", { className: "native-class-help", text:
+        "Spell slot progression by spell level uses the published class contribution. Slot columns show the spell level, not the character level." }));
+    if (!splitViews && slotsPublished) {
         const slots = node("details", { className: "native-class-disclosure" },
             node("summary", { text: "Spell slot progression by spell level" }));
         const spellTable = node("table", { className: "native-class-table native-class-spell-table" });
@@ -484,7 +583,8 @@ export function renderNativeClass(rule, {
     if (definition.description) header.append(node("p", { text: definition.description }));
     if (definition.rulesStatus) header.append(node("p", { className: "native-class-status", text:
         `Rules status: ${valueLabel(definition.rulesStatus)}${definition.alphaVersion ? ` · Alpha ${definition.alphaVersion}` : ""}` }));
-    root.append(header, renderSummary(definition, presentation, renderValue));
+    const overview = node("section", { className: "native-class-section", attributes: { id: "native-class-overview" } }, header);
+    const traits = renderSummary(definition, presentation, renderValue);
     const firstLevel = new Map();
     for (const row of rows) for (const id of row.featureGrants ?? []) {
         if (!firstLevel.has(id)) firstLevel.set(id, row.level);
@@ -492,6 +592,8 @@ export function renderNativeClass(rule, {
     const featureLabelNodes = new Map();
     const registerLabel = (id, element) => {
         if (presentation?.features.has(id)) element.textContent = presentation.features.get(id).name;
+        else if (inline.get(id)?.name) element.textContent = inline.get(id).name;
+        else if (catalogFingerprint && getRule && !presentation) element.textContent = "Loading feature…";
         if (!featureLabelNodes.has(id)) featureLabelNodes.set(id, []);
         featureLabelNodes.get(id).push(element);
     };
@@ -504,8 +606,9 @@ export function renderNativeClass(rule, {
                 if (catalogFingerprint && response?.fingerprint !== catalogFingerprint) {
                     throw new Error("The native ruleset changed while this class was open.");
                 }
-                // Resolve ID-derived fallback labels from authoritative metadata
-                // without fetching all features in advance.
+                // Resolve feature labels from the same snapshot as the class.
+                // The visible feature panels also hydrate these labels in
+                // bounded batches; opening a definition reuses the cached read.
                 if (response?.rule?.id === id && typeof response.rule.name === "string") {
                     for (const element of featureLabelNodes.get(id) ?? []) {
                         element.textContent = response.rule.name;
@@ -519,7 +622,9 @@ export function renderNativeClass(rule, {
         return ruleRequests.get(id);
     });
     const features = renderFeatures(rows, inline, renderValue, hrefForRule, loadRule, firstLevel, registerLabel, presentation, lifecycle);
-    const progression = renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation);
+    const artisticSystem = loadRule && typeof definition.artisticExpressionRuleId === "string"
+        ? { id: definition.artisticExpressionRuleId, classId: rule.id, getRule: loadRule, fingerprint: catalogFingerprint } : null;
+    const progression = renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation, artisticSystem);
     // A progression link must reveal its destination before the browser follows
     // the fragment. Otherwise the anchor sits inside two closed <details> and
     // the click appears to do nothing. Keep the native anchor behavior intact.
@@ -543,11 +648,12 @@ export function renderNativeClass(rule, {
     });
     const customization = presentation ? null : renderClassCustomizations(definition, {
         node, renderValue, hrefForRule, getRule: loadRule, fallbackFields: CUSTOMIZATION_FIELDS,
+        classId: rule.id, fingerprint: catalogFingerprint,
         onOptionsRendered: () => queueMicrotask(returnState.restore),
         maximumClassLevel: rows.length ? rows.at(-1).level :
             (Array.isArray(definition.levelRange) ? definition.levelRange[1] : null),
-        discoverOptions: searchRules && loadRule ? category => discoverOwnedOptions(category, rule.id, {
-            searchRules, getRule: loadRule, fingerprint: catalogFingerprint
+        discoverOptions: searchRules && loadRule ? (category, referencedIds = null) => discoverOwnedOptions(category, rule.id, {
+            searchRules, getRule: loadRule, fingerprint: catalogFingerprint, referencedIds
         }) : null
     });
     const grants = definition.separateGrants && typeof definition.separateGrants === "object"
@@ -559,28 +665,66 @@ export function renderNativeClass(rule, {
                 "Mystic Arcanum is separate from Pact Magic slots." })] : []),
             ...(definition.separateGrants.pactMagicSlotsRecover === "short-or-long-rest" ? [node("p", { text:
                 "Pact Magic slots recover on a Short or Long Rest." })] : [])) : null;
+    const systems = customization?.classWikiSystems ?? [];
+    const systemLabel = panel => classSystemLabel(panel.classWikiSystem);
+    if (systems.length) {
+        const cards = node("div", { className: "native-class-overview-cards" });
+        for (const panel of systems) {
+            const meta = panel.classWikiSystem;
+            cards.append(node("article", { className: "native-class-overview-card" },
+                node("h3", { text: systemLabel(panel) }),
+                node("p", { text: meta.description }),
+                node("a", { className: "native-class-explore", text: "Explore " + systemLabel(panel),
+                    attributes: { href: "#" + panel.getAttribute("id") } })));
+            if (meta.category === "artistic-expression") {
+                cards.append(node("article", { className: "native-class-overview-card" },
+                    node("h3", { text: "Artistic Specializations" }),
+                    node("p", { text: "Which progression path do you follow within your Expression?" }),
+                    node("a", { className: "native-class-explore", text: "Explore within each Expression",
+                        attributes: { href: "#" + panel.getAttribute("id") } })));
+                cards.append(node("article", { className: "native-class-overview-card" },
+                    node("h3", { text: "Artistic Techniques" }),
+                    node("p", { text: "How do you customize your art through elective capabilities?" }),
+                    node("a", { className: "native-class-explore", text: "Explore within each Expression",
+                        attributes: { href: "#" + panel.getAttribute("id") } })));
+            }
+        }
+        overview.append(cards);
+    }
+    overview.append(traits);
     const navigation = node("nav", { className: "native-class-navigation", attributes: { "aria-label": "Class sections" } });
     navigation.append(node("strong", { className: "wiki-class-nav-name", text: rule.name }));
     const mobileSections = node("select", { className: "wiki-mobile-section-select", attributes: { "aria-label": "Class section" } });
     const sectionLinks = [];
-    const contents = [customization, progression.sectionNode, grants, features.sectionNode, ...additionalSections].filter(Boolean);
-    for (const item of contents) {
+    const contents = [overview, progression.sectionNode, features.sectionNode, customization, grants, ...additionalSections].filter(Boolean);
+    const pageEntries = contents.flatMap(item => {
+        const id = item.getAttribute("id") || "native-class-customization";
         const fullHeading = item.querySelector?.("h3")?.textContent || item.children[0]?.textContent;
-        const heading = ({ "Class customization": "Options", "Class advancement": "Advancement", "Spellcasting and resource notes": "Resources", "Features by level": "Features" })[fullHeading] || fullHeading;
-        const link = node("a", { text: heading, attributes: { href: `#${item.getAttribute("id") || "native-class-customization"}` } });
+        const heading = item === overview ? "Overview" : ({ "Class customization": "Options",
+            "Class advancement": "Advancement", "Spellcasting and resource notes": "Resources",
+            "Features by level": "Class Features" })[fullHeading] || fullHeading;
+        if (item !== customization || !systems.length) return [{ id, heading }];
+        return [...systems.map(panel => ({ id: panel.getAttribute("id"), heading: systemLabel(panel) })),
+            // Keep the aggregate route for existing bookmarks and additional class-specific rules.
+            { id, heading: "All options" }];
+    });
+    for (const { id, heading } of pageEntries) {
+        const link = node("a", { text: heading, attributes: { href: "#" + id } });
         sectionLinks.push(link);
         navigation.append(link);
-        mobileSections.append(node("option", { text: heading, attributes: { value: item.getAttribute("id") || "native-class-customization" } }));
+        mobileSections.append(node("option", { text: heading, attributes: { value: id } }));
     }
     mobileSections.addEventListener("change", () => {
         sectionLinks.find(link => link.getAttribute("href") === `#${mobileSections.value}`)?.click();
     });
     navigation.append(mobileSections);
     const notes = Array.isArray(definition.referenceNotes) ? definition.referenceNotes.filter(note => typeof note === "string") : [];
-    root.append(navigation, ...(notes.length ? [node("aside", { className: "native-class-rules-note" },
-        ...notes.flatMap(note => ruleParagraphs(note, node)))] : []), ...contents);
+    if (notes.length) overview.append(node("aside", { className: "native-class-rules-note" },
+        ...notes.flatMap(note => ruleParagraphs(note, node))));
+    const page = node("div", { className: "native-class-subwiki-page" }, ...contents);
+    root.append(node("div", { className: "native-class-subwiki-layout" }, navigation, page));
     const playtestNotes = Array.isArray(definition.playtestNotes) ? definition.playtestNotes.filter(note => typeof note === "string") : [];
-    if (playtestNotes.length) root.append(node("aside", { className: "wiki-playtest-notes" },
+    if (playtestNotes.length) overview.append(node("aside", { className: "wiki-playtest-notes" },
         node("h3", { text: "Playtest notes" }), ...playtestNotes.flatMap(note => ruleParagraphs(note, node))));
     // Hosted shell navigation may intercept ordinary # links and rebuild the
     // entire detail pane. Handle in-class fragments locally, before bubbling,
@@ -591,21 +735,58 @@ export function renderNativeClass(rule, {
         const id = item.getAttribute("id");
         if (id) localTargets.set(id, item);
     }
+    for (const system of systems) localTargets.set(system.getAttribute("id"), system);
     for (const [id, card] of features.featureCards) localTargets.set(id, card);
     for (const group of features.groups.children) {
         const id = group.getAttribute("id");
         if (id) localTargets.set(id, group);
     }
+    let featureNamesRequested = false;
+    const hydrateFeatureNames = async () => {
+        if (featureNamesRequested || !catalogFingerprint || !loadRule || presentation) return;
+        featureNamesRequested = true;
+        const ids = [...featureLabelNodes.keys()].filter(id => !inline.has(id));
+        for (let start = 0; start < ids.length; start += 6) {
+            if (!current()) return;
+            await Promise.all(ids.slice(start, start + 6).map(async id => {
+                try {
+                    const envelope = await loadRule(id);
+                    if (envelope?.rule?.id !== id || typeof envelope.rule.name !== "string" || !envelope.rule.name.trim())
+                        throw new Error("Invalid feature reference.");
+                } catch {
+                    if (!current()) return;
+                    for (const label of featureLabelNodes.get(id) ?? []) label.textContent = id + " (reference unavailable)";
+                }
+            }));
+        }
+    };
+    const showPanel = id => {
+        const selectedSystem = systems.find(panel => panel.getAttribute("id") === id);
+        const active = selectedSystem ? customization : contents.find(item => item.getAttribute("id") === id);
+        if (!active) return false;
+        for (const item of contents) item.hidden = item !== active;
+        if (customization) {
+            for (const child of customization.children) child.hidden = Boolean(selectedSystem && child !== selectedSystem && child !== customization.children[0]);
+            if (customization.children[0]) customization.children[0].textContent = selectedSystem ? systemLabel(selectedSystem) : "Class customization";
+            if (selectedSystem) selectedSystem.open = true;
+        }
+        for (const link of sectionLinks) {
+            if (link.getAttribute("href") === "#" + id) link.setAttribute("aria-current", "location");
+            else link.removeAttribute?.("aria-current");
+        }
+        mobileSections.value = id;
+        if (id === "native-class-progression" || id === "native-class-features")
+            Promise.resolve().then(hydrateFeatureNames);
+        return true;
+    };
+    root.showNativeClassOverview = () => showPanel("native-class-overview");
+    showPanel("native-class-overview");
     const revealFragment = id => {
         if (!current()) return false;
         const target = localTargets.get(id);
         if (!target) return false;
         const sectionId = id.startsWith("native-class-feature") ? "native-class-features" : id;
-        for (const link of sectionLinks) {
-            if (link.getAttribute("href") === `#${sectionId}`) link.setAttribute("aria-current", "location");
-            else link.removeAttribute("aria-current");
-        }
-        if ([...mobileSections.children].some(option => option.getAttribute("value") === sectionId)) mobileSections.value = sectionId;
+        if (!showPanel(sectionId)) return false;
         const level = features.featureLevels.get(id) ??
             (target.className?.includes("native-class-feature-level") ? Number(target.getAttribute("data-class-level")) : undefined);
         if (level !== undefined) {
@@ -649,14 +830,14 @@ export function renderNativeClass(rule, {
         }
         revealFragment(fragment);
     }, true);
-    if (returnState.restored) queueMicrotask(returnState.restore);
-    else if (typeof window !== "undefined" && window.location?.hash?.startsWith("#native-class-")) {
+    if (typeof window !== "undefined" && window.location?.hash?.startsWith("#native-class-")) {
         try {
             const requested = decodeURIComponent(window.location.hash.slice(1));
             queueMicrotask(() => revealFragment(requested));
         } catch { /* Invalid fragment is not a class reference. */ }
     }
+    if (returnState.restored) queueMicrotask(returnState.restore);
     const other = presentation ? null : renderOther(definition, renderValue);
-    if (other) root.append(other);
+    if (other) overview.append(other);
     return root;
 }

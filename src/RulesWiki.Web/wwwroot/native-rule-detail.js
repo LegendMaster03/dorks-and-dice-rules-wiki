@@ -1,4 +1,7 @@
 import { renderClassOptionContent, installClassReferenceStyles } from "./native-class-option-detail.js";
+import { renderClassReferencePreview } from "./native-class-reference-preview.js";
+import { wrapClassOptionNavigation } from "./native-class-option-navigation.js";
+import { renderNestedClassOptions } from "./native-class-customization.js";
 import { renderNativeClass } from "./native-class-detail.js";
 import { renderNativeMonster } from "./native-monster-detail.js";
 import { renderConditionDefinition } from "./condition-detail.js";
@@ -111,7 +114,7 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
         attributes: { href: backToClass.href } }));
     const article = element("article", { className: "rules-core-effective-rule card card-body mb-3" },
         element("h2", { className: "h3", text: rule.name }));
-    const classOption = ["patron", "pact", "invocation"].includes(rule.kind);
+    const classOption = ["patron", "pact", "invocation", "artistic-expression", "artistic-specialization", "artistic-specialization-feature", "artistic-technique"].includes(rule.kind);
     if (classOption) {
         installClassReferenceStyles();
         article.classList.add("rules-wiki-native-class-article");
@@ -119,8 +122,31 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             browserFilters: { ...app.browserFilters, query: "", sourceCode: "", overridesOnly: false, fieldFilters: {} },
             browserSort: { key: null, direction: "asc" }
         }, `/rules/${encodeURIComponent(id)}`) : `/rules/${encodeURIComponent(id)}`;
-        article.replaceChildren(element("div", { className: "native-class-reference native-class-option-page" },
-            renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule })));
+        const page = element("div", { className: "native-class-reference native-class-option-page" },
+            renderClassOptionContent(payload, { node: element, renderValue: renderNativeValue, hrefForRule,
+                getRule: reader ? id => reader.resolve(id) : null, fingerprint: detail.fingerprint }));
+        // The current Core response determines whether this rule has a
+        // calculated reference. New supported option records need no UI changes.
+        const preview = renderClassReferencePreview(reader, rule.id);
+        if (preview) page.append(preview);
+        if (reader && (rule.kind === "artistic-expression" || rule.kind === "pact")) {
+            const nested = rule.kind === "artistic-expression"
+                ? [
+                    ...(Object.hasOwn(source.definition ?? source, "specializationIds") ? [{
+                        title: "Artistic Specializations", category: "artistic-specialization",
+                        ownerId: rule.id, ownerField: "parentExpression",
+                        referencedIds: (source.definition ?? source).specializationIds, compactOverview: true
+                    }] : []),
+                    { title: "Artistic Techniques", category: "artistic-technique", ownerId: rule.id, ownerField: "parentExpression" }
+                ]
+                : [{ title: "Pact-specific Invocations", category: "invocation", ownerId: source.parentClass ?? source.definition?.parentClass,
+                    ownerField: "parentClass", filter: option => option.requiredPact === rule.id }];
+            for (const group of nested) if (group.ownerId) page.append(renderNestedClassOptions(group, { node: element, renderValue: renderNativeValue,
+                hrefForRule, searchRules: filters => reader.search(filters), getRule: id => reader.resolve(id), fingerprint: detail.fingerprint }));
+        }
+        article.replaceChildren(wrapClassOptionNavigation(page, payload, {
+            node: element, reader, hrefForRule, fingerprint: detail.fingerprint
+        }));
     } else if (rule.kind === "monster") {
         // Preserve the existing native monster renderer on Wiki main.
         // Monster content remains owned by its specialized stat-block view.
@@ -140,13 +166,16 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             }, path);
         };
         article.classList.add("rules-wiki-native-class-article");
-        article.replaceChildren(renderNativeClass(rule, {
+        const classPage = renderNativeClass(rule, {
             renderValue: renderNativeValue,
             hrefForRule,
             getRule: reader ? id => reader.resolve(id) : null,
             searchRules: reader ? filters => reader.search(filters) : null,
             catalogFingerprint: detail.fingerprint
-        }));
+        });
+        const preview = renderClassReferencePreview(reader, rule.id);
+        if (preview) (classPage.querySelector(".native-class-artistic-progression") ?? classPage.querySelector("#native-class-progression"))?.append(preview);
+        article.replaceChildren(classPage);
     } else if (typeof rule.definition.description === "string") {
         article.append(element("p", { text: rule.definition.description }));
     }
