@@ -506,6 +506,11 @@ await assert.rejects(discoverOwnedOptions("pact", "class.example", {
     fingerprint: "snapshot-b", searchRules: async () => ({ total: 0, rules: [] }),
     getRule: async () => { throw new Error("Unexpected read"); }
 }), /catalog changed or returned invalid results/);
+await assert.rejects(discoverOwnedOptions("pact", "class.example", {
+    fingerprint: "snapshot-b", searchRules: async () => ({ fingerprint: "snapshot-b", total: 2,
+        rules: [{ id: "pact.example", kind: "pact" }, { id: "pact.example", kind: "pact" }] }),
+    getRule: async () => { throw new Error("Unexpected detail read"); }
+}), /repeated option identity/);
 console.log("Native catalog pagination, bounded concurrency, and strict fingerprint matching OK");
 
 // Visual remediation contracts: progressive disclosure is an interaction, not

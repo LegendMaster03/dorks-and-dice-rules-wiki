@@ -59,8 +59,11 @@ export function renderClassReferencePreview(reader, ruleId) {
         const request = ++revision;
         status.textContent = "Loading current Core reference…";
         section.setAttribute("aria-busy", "true");
+        // Keep input controls available, but never present old results as if
+        // they applied to newly changed inputs.
+        for (const old of content.querySelectorAll(".native-class-preview-results")) old.hidden = true;
         try {
-            const value = await reader.classReference(ruleId, inputs);
+            const value = await reader.classReference(ruleId, { ...inputs });
             if (request !== revision || !section.isConnected) return;
             if (value === null) {
                 content.replaceChildren();
@@ -199,7 +202,9 @@ export function renderClassReferencePreview(reader, ruleId) {
                 return region;
             });
             const charts = (value.charts ?? []).map(chart => renderProgressionChart(chart.title, chart.series, chart.xLabel)).filter(Boolean);
-            content.replaceChildren(heading, description, controls, facts, ...meters, ...sizes, ...disclosures, ...groups, ...charts, ...tables);
+            const results = element("div", undefined, { class: "native-class-preview-results" });
+            results.append(facts, ...meters, ...sizes, ...groups, ...charts, ...tables);
+            content.replaceChildren(heading, description, controls, ...disclosures, results);
             if (focusKey) [...content.querySelectorAll("[data-preview-input]")].find(input => input.getAttribute("data-preview-input") === focusKey)?.focus();
             status.textContent = "";
         } catch {

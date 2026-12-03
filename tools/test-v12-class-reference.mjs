@@ -84,6 +84,7 @@ const api = installNativeReferenceApi({ async operation(name, args) {
             } : null };
     }
     if (name === "getNativeRule") {
+        reads.push({ detail: args[1] });
         const record = records.get(args[1]);
         if (!record) throw new Error("rule_not_found");
         return { rulesetId, fingerprint, rule: { id: record.id, name: record.name,
@@ -115,6 +116,7 @@ categoryLink.click();
 assert.equal(mount.querySelector("#native-class-overview").hidden, true);
 assert.equal(mount.querySelector("#native-class-customization").hidden, false);
 assert.match(mount.textContent, /Authored Expression 0/);
+assert.equal(reads.some(read => read.detail === expression(50).id), false, "Unreferenced Expression must not be hydrated");
 const search = mount.querySelector('.native-class-choice-directory').parentElement.querySelector('input[type="search"]');
 assert.ok(search);
 search.value = "Expression 15";
@@ -167,6 +169,7 @@ assert.ok(mount.querySelector('[data-option-id="' + specialty(0).id + '"]'));
 assert.match(mount.querySelector('[data-option-id="' + specialty(1).id + '"]').textContent, /Not selectable/);
 assert.equal(mount.querySelector('[data-option-id="' + specialty(2).id + '"]'), null);
 assert.equal(mount.querySelector('[data-option-id="' + specialty(3).id + '"]'), null);
+assert.equal(reads.some(read => read.detail === specialty(3).id), false, "Unreferenced Specialization must not be hydrated");
 assert.match(mount.textContent, /Some referenced options are unavailable/);
 await open(specialty(0).id);
 assert.equal(mount.querySelector("h2").textContent, specialty(0).name);
@@ -233,6 +236,14 @@ assert.doesNotMatch(mount.textContent, /Improved specialty/);
 await wait(() => mount.querySelector(".native-class-option-progression").textContent.includes("Renamed feature from Core"));
 assert.match(mount.querySelector(".native-class-linked-features").textContent, /Updated authored feature content/);
 assert.doesNotMatch(mount.textContent, /Authoritative feature content/);
+// Reject an incorrectly owned independent feature rather than linking to it.
+records.get(specialtyFeatureId).parentSpecialization = specialty(2).id;
+fingerprint = "d".repeat(64);
+await open(specialty(0).id);
+await wait(() => mount.textContent.includes("Feature reference unavailable: " + specialtyFeatureId));
+assert.equal(mount.querySelector('.native-class-option-progression a[href="/rules/' + specialtyFeatureId + '"]'), null);
+records.get(specialtyFeatureId).parentSpecialization = specialty(0).id;
+fingerprint = "e".repeat(64);
 // Only an advertised capability activates calculated references, and every
 // input change sends a new pinned read. The consumer does not compute results.
 assert.equal(reads.some(read => read.preview), false);
@@ -242,7 +253,9 @@ const preview = mount.querySelector(".native-class-calculated-reference");
 const control = preview.querySelector('input[data-preview-input="level"]');
 control.value = "9";
 control.dispatchEvent(new Event("change", { bubbles: true }));
+assert.equal(preview.querySelector(".native-class-preview-results").hidden, true);
 await wait(() => preview.textContent.includes("Result from API for 9"));
+assert.equal(preview.querySelector(".native-class-preview-results").hidden, false);
 assert.ok(reads.some(read => read.preview === expression(16).id && read.inputs.level === 9));
 assert.match(preview.textContent, /Current authored output/);
 assert.match(preview.querySelector(".native-class-preview-card").textContent, /Magnitude from API 9/);

@@ -199,17 +199,26 @@ function unwrapRule(result, id) {
  * Only invoked when the user expands an applicable customization system.
  */
 export async function discoverOwnedOptions(category, classId, {
-    searchRules, getRule, fingerprint = null, ownerField = "parentClass"
+    searchRules, getRule, fingerprint = null, ownerField = "parentClass", referencedIds = null
 }) {
     if (!NATIVE_ID.test(classId) || typeof searchRules !== "function"
         || typeof getRule !== "function") throw new Error("Native option discovery is unavailable.");
+    if (referencedIds !== null && (!Array.isArray(referencedIds) ||
+        !referencedIds.every(id => typeof id === "string" && NATIVE_ID.test(id)) ||
+        new Set(referencedIds).size !== referencedIds.length))
+        throw new Error("Invalid referenced option identities.");
+    const allowed = referencedIds === null ? null : new Set(referencedIds);
+    if (allowed?.size === 0) return [];
     const summaries = [];
+    const seen = new Set();
     let offset = 0;
     let total = null;
     do {
         const page = await searchRules({ category, limit: 100, offset });
-        if (!Array.isArray(page?.rules) || !Number.isInteger(page.total) || page.total < 0
-            || (fingerprint && page.fingerprint !== fingerprint)) {
+        if (!Array.isArray(page?.rules) || !Number.isInteger(page.total) || page.total < 0 ||
+            page.rules.length > 100 || offset + page.rules.length > page.total ||
+            (page.offset !== undefined && page.offset !== offset) ||
+            (fingerprint && page.fingerprint !== fingerprint)) {
             throw new Error("Native option catalog changed or returned invalid results.");
         }
         if (total !== null && total !== page.total) {
@@ -220,10 +229,13 @@ export async function discoverOwnedOptions(category, classId, {
             throw new Error("Native option catalog returned an incomplete page.");
         }
         for (const rule of page.rules) {
-            if (rule && rule.kind === category && NATIVE_ID.test(rule.id)) summaries.push(rule);
+            if (!rule || rule.kind !== category || typeof rule.id !== "string" || !NATIVE_ID.test(rule.id) || seen.has(rule.id))
+                throw new Error("Invalid or repeated option identity in catalog page.");
+            seen.add(rule.id);
+            if (!allowed || allowed.has(rule.id)) summaries.push(rule);
         }
         offset += page.rules.length;
-    } while (offset < total);
+    } while (offset < total && (!allowed || summaries.length < allowed.size));
 
     const owned = [];
     // Throttle individual reads: the catalog does not yet expose parentClass
@@ -524,9 +536,14 @@ function renderSystem(system, dependencies) {
                 ...displayRequirements(node, renderValue, properties));
             body.append(rules);
         }
-        if (options.length) body.append(...renderOptionList(options, name, { ...dependencies,
+        const active = options.filter(option => option.selectable !== false);
+        const pending = options.filter(option => option.selectable === false);
+        if (active.length) body.append(...renderOptionList(active, name, { ...dependencies,
             category: system.category,
             compactOverview: system.category === "patron" || system.category === "artistic-expression" || name.toLowerCase() === "patron" }));
+        else if (pending.length) body.append(node("p", { text: "No selectable options are currently published." }));
+        if (pending.length) body.append(node("h4", { text: "Published for reference — not selectable" }),
+            ...renderSelectionDirectory(pending, name, { ...dependencies, category: system.category, compactOverview: true }));
         if (system.id) appendRuleLink(body, system.id, dependencies);
         wrapper.setAttribute("data-options-ready", "true");
         dependencies.onOptionsRendered?.();
@@ -579,9 +596,9 @@ function renderSystem(system, dependencies) {
                     if (!Array.isArray(source.expressionIds) || !source.expressionIds.every(id => typeof id === "string" && NATIVE_ID.test(id))
                         || typeof dependencies.discoverOptions !== "function") throw new Error("Expression catalog relationship unavailable.");
                     const allowed = new Set(source.expressionIds);
-                    const options = (await dependencies.discoverOptions(system.category)).filter(option => allowed.has(option.id));
+                    const options = await dependencies.discoverOptions(system.category, source.expressionIds);
                     if (!current()) return;
-                    show(system.name, options, properties);
+                    show(loaded.name, options, properties);
                     if (options.length !== allowed.size) body.append(node("p", { className: "native-class-help", text: "Some referenced Expressions are unavailable in this catalog." }));
                     if (!options.length) body.append(node("p", { text: "No available Artistic Expressions." }));
                 } else show(loaded.name, fromSource.options.length ? fromSource.options : system.options, properties);
@@ -760,7 +777,7 @@ export function renderNestedClassOptions({ title, category, ownerId, ownerField,
                     throw new Error("Invalid nested catalog relationship.");
                 if (!referencedIds.length) return [];
             }
-            return discoverOwnedOptions(category, ownerId, { searchRules, getRule, fingerprint, ownerField });
+            return discoverOwnedOptions(category, ownerId, { searchRules, getRule, fingerprint, ownerField, referencedIds });
         }).then(options => {
             if (!current()) return;
             const allowed = referencedIds === null ? null : new Set(referencedIds);

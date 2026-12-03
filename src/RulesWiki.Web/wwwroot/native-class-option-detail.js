@@ -103,6 +103,7 @@ function renderOptionProgression(loaded, { node, hrefForRule, heading, handled, 
                     node("a", { text: "Full feature reference", attributes: { href: hrefForRule(id) } }));
             }).catch(() => {
                 link.textContent = id + " (reference unavailable)";
+                link.removeAttribute("href");
                 detail.replaceChildren(node("p", { text: "Feature reference unavailable: " + id }));
             });
         }

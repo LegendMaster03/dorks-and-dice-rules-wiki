@@ -649,8 +649,8 @@ export function renderNativeClass(rule, {
         onOptionsRendered: () => queueMicrotask(returnState.restore),
         maximumClassLevel: rows.length ? rows.at(-1).level :
             (Array.isArray(definition.levelRange) ? definition.levelRange[1] : null),
-        discoverOptions: searchRules && loadRule ? category => discoverOwnedOptions(category, rule.id, {
-            searchRules, getRule: loadRule, fingerprint: catalogFingerprint
+        discoverOptions: searchRules && loadRule ? (category, referencedIds = null) => discoverOwnedOptions(category, rule.id, {
+            searchRules, getRule: loadRule, fingerprint: catalogFingerprint, referencedIds
         }) : null
     });
     const grants = definition.separateGrants && typeof definition.separateGrants === "object"
