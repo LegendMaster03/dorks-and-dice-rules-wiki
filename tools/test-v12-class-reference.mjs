@@ -71,8 +71,16 @@ async function fixtureOperation(name, args) {
         assert.equal(ruleset, rulesetId);
         reads.push({ preview: id, inputs });
         const level = inputs.level ?? 2;
+        const batchFixture = id === "artistic-expression.test.batch";
+        const options = [{value:37,label:"Sweet"},{value:83,label:"Bitter"}];
+        const assignments=[inputs.portion0??37,inputs.portion1??83];
         return { contractVersion: 1, rulesetId, fingerprint, ruleId: id,
-            preview: id === bardId ? {
+            preview: batchFixture ? {
+                title:"Batch fixture",description:"Core-only assignments",facts:[],tables:[],
+                controls:assignments.map((v,i)=>({key:"portion"+i,label:"Portion "+(i+1),kind:"choice",value:v,options,group:"Individual portion flavors"})),
+                groups:[{title:"Magical flavors",cards:options.map(o=>({title:o.label,facts:[{label:"Effect",value:"Authored "+o.label}]}))},
+                    {title:"Hypothetical prepared batch",cards:assignments.map((v,i)=>({title:"Portion "+(i+1),facts:[{label:"Flavor",value:options.find(o=>o.value===v).label}]}))}]
+            } : id === bardId ? {
                 title:"Shared resource fixture",description:"Core resource values",controls:[],facts:[],
                 tables:[{title:"Level-by-level resource reference",columns:["Bard level","Authored die"],
                     rows:Array.from({length:20},(_,i)=>[String(i+1), "Returned die "+(i+1)])}]
@@ -361,5 +369,16 @@ indexLink.click();
 assert.equal(mount.querySelector("#native-class-features-level-2").open,true);
 await wait(()=>mount.querySelector("#native-class-feature-"+summaryIds[1]).textContent.includes("Current source description 1"));
 assert.equal(mount.querySelector("#native-class-feature-"+summaryIds[1]).open,true);
+add({id:"artistic-expression.test.batch",kind:"artistic-expression",name:"Batch fixture",parentClass:bardId,description:"Batch from Core"});
+await open("artistic-expression.test.batch",true);
+await wait(()=>mount.querySelectorAll(".native-class-prepared-batch .native-class-portion").length===2);
+assert.equal(mount.querySelectorAll(".native-class-prepared-batch svg").length,2);
+assert.equal(mount.querySelectorAll(".native-class-prepared-batch select").length,2);
+const portion=mount.querySelector('.native-class-prepared-batch select[data-preview-input="portion0"]');
+assert.equal(portion.value,"37");
+portion.value="83";
+portion.dispatchEvent(new Event("change",{bubbles:true}));
+await wait(()=>mount.querySelector(".native-class-prepared-batch .native-class-portion dl")?.textContent.includes("Bitter"));
+assert.ok(reads.some(r=>r.preview==="artistic-expression.test.batch"&&r.inputs.portion0===83&&r.inputs.portion1===83));
 console.log("V13 class reference: authoritative-interface fixture, nested ownership, pagination, stale snapshot, add/remove and description update OK");
 dom.window.close();
