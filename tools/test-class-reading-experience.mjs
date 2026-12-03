@@ -61,6 +61,11 @@ const pact = systems.find(system => system.querySelector("summary strong").textC
 pact.querySelector("summary").click();
 await wait(() => pact.querySelectorAll(".native-class-customization-option-detail").length === 4);
 assert.equal(pact.querySelectorAll("input, select").length, 0);
+assert.equal(pact.querySelectorAll(".native-class-choice-directory .native-class-option-overview").length, 4);
+assert.ok(pact.querySelector('[data-option-id="pact.warlock.blade"] .symbol-sword'));
+assert.ok(pact.querySelector('[data-option-id="pact.warlock.chain"] .symbol-chain'));
+assert.ok(pact.querySelector('[data-option-id="pact.warlock.tome"] .symbol-book'));
+assert.ok(pact.querySelector('[data-option-id="pact.warlock.talisman"] .symbol-pendant'));
 const blade = pact.querySelector('[data-option-id="pact.warlock.blade"]');
 blade.querySelector("summary").click();
 await wait(() => blade.querySelector(".native-class-option-improvement"));

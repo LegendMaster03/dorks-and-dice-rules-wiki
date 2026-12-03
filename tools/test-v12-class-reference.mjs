@@ -164,6 +164,11 @@ assert.equal(mount.querySelector('[data-option-id="' + specialty(3).id + '"]'), 
 assert.match(mount.textContent, /Some referenced options are unavailable/);
 await open(specialty(0).id);
 assert.equal(mount.querySelector("h2").textContent, specialty(0).name);
+await wait(() => mount.querySelector('[data-option-navigation="ready"]'));
+assert.deepEqual([...mount.querySelectorAll(".native-class-breadcrumbs li")].map(li => li.textContent),
+    ["Bard", "Expression 1", specialty(0).name]);
+assert.ok(mount.querySelector('.native-class-option-navigation a[href="/rules/' + bardId + '#native-class-progression"]'));
+assert.equal(mount.querySelector('.native-class-option-navigation a[aria-current="page"]').textContent, specialty(0).name);
 assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [3,6]);
 assert.match(mount.textContent, /Improved specialty/);
 await wait(() => mount.querySelector(".native-class-option-progression").textContent.includes("Authored specialty feature"));

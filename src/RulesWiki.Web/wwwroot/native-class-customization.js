@@ -151,6 +151,22 @@ function normalizedSystems(definition) {
     return [];
 }
 
+// Stable fragment identities and display labels are shared by the class
+// panel navigation and independent option reference pages.
+const SYSTEM_LABELS = { patron: "Patrons", pact: "Pacts", invocation: "Invocations",
+    "artistic-expression": "Artistic Expressions" };
+export const classSystemLabel = system => SYSTEM_LABELS[system.category] || system.name;
+export function classSystemRoutes(definition) {
+    const keys = new Set();
+    return normalizedSystems(definition).map(system => {
+        const key = system.id || system.category || system.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        let fragment = "native-class-system-" + encodeURIComponent(key);
+        for (let suffix = 2; keys.has(fragment); suffix++) fragment = "native-class-system-" + encodeURIComponent(key) + "-" + suffix;
+        keys.add(fragment);
+        return { ...system, fragment, label: classSystemLabel(system) };
+    });
+}
+
 function findPresets(definition) {
     // A named Patron is not itself a subclass preset. Only explicit
     // membership in a preset reference list constitutes a preset.
@@ -247,23 +263,33 @@ const mountedRead = element => {
     return () => !mounted || element.isConnected;
 };
 
+// The four approved Pact symbols are presentation hints, not membership or
+// mechanics. Unknown rule identities use the generic reference symbol.
+const PACT_ICONS = { "pact.warlock.blade": "sword", "pact.warlock.chain": "chain",
+    "pact.warlock.tome": "book", "pact.warlock.talisman": "pendant" };
+function selectionCard(option, { node, hrefForRule, category }) {
+    return node("article", { className: "native-class-option-overview" },
+        node("span", { className: "native-class-choice-symbol symbol-" +
+            (category === "pact" ? PACT_ICONS[option.id] ?? "reference" :
+                category === "artistic-expression" ? "art" : "reference"), attributes: { "aria-hidden": "true" } }),
+        node("h4", { text: option.name || displayOptionId(option.id) }),
+        ...(option.description ? [node("p", { text: option.description })] : []),
+        ...(Number.isInteger(option.minimumLevel) ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
+        ...(option.selectable === false ? [node("span", { className: "native-class-option-meta", text: "Not selectable" })] : []),
+        node("a", { className: "native-class-rule-link", text: `View ${option.name || displayOptionId(option.id)}`,
+            attributes: { href: hrefForRule(option.id) } }));
+}
 function renderOption(option, dependencies) {
-    if (dependencies.compactOverview) {
-        const { node, hrefForRule } = dependencies;
-        return node("li", { className: "native-class-customization-option",
-            attributes: { "data-option-id": option.id } },
-            node("article", { className: "native-class-option-overview" }, node("h4", { text: option.name || displayOptionId(option.id) }),
-            ...(option.description ? [node("p", { text: option.description })] : []),
-            ...(Number.isInteger(option.minimumLevel) ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
-            ...(option.selectable === false ? [node("span", { className: "native-class-option-meta", text: "Not selectable" })] : []),
-            node("a", { className: "native-class-rule-link", text: `View ${option.name || displayOptionId(option.id)}`,
-                attributes: { href: hrefForRule(option.id) } })));
-    }
     const { node, renderValue, getRule } = dependencies;
+    const compact = dependencies.compactOverview === true;
+    const card = compact ? selectionCard(option, dependencies) : null;
+    if (compact && !dependencies.inlinePreview) return node("li", { className: "native-class-customization-option",
+        attributes: { "data-option-id": option.id } }, card);
     const { id } = option;
     const name = option.name || displayOptionId(id);
     const row = node("li", { className: "native-class-customization-option", attributes: { "data-option-id": id } });
-    const displayName = node("summary", {}, node("strong", { text: name }),
+    if (card) row.append(card);
+    const displayName = node("summary", {}, node("strong", { text: compact ? "Quick rules" : name }),
         ...(option.minimumLevel !== null && option.minimumLevel !== undefined
             ? [node("span", { className: "native-class-option-meta", text: `Level ${option.minimumLevel}+` })] : []),
         ...(option.requiredPact ? [node("span", { className: "native-class-option-meta",
@@ -281,11 +307,18 @@ function renderOption(option, dependencies) {
                 if (!current()) return;
                 const loaded = unwrapRule(result, id);
                 const title = displayName.querySelector?.("strong");
-                if (title) title.textContent = loaded.name;
-                else displayName.textContent = loaded.name;
+                if (!compact) {
+                    if (title) title.textContent = loaded.name;
+                    else displayName.textContent = loaded.name;
+                }
+                if (card) {
+                    const heading = card.querySelector?.("h4"), link = card.querySelector?.("a");
+                    if (heading) heading.textContent = loaded.name;
+                    if (link) link.textContent = "View " + loaded.name;
+                }
                 row.setAttribute("data-option-title", loaded.name);
-                detail.replaceChildren(node("a", { className: "native-class-rule-link",
-                    text: `View ${loaded.name} full reference`, attributes: { href: dependencies.hrefForRule(id) } }),
+                detail.replaceChildren(...(compact ? [] : [node("a", { className: "native-class-rule-link",
+                    text: `View ${loaded.name} full reference`, attributes: { href: dependencies.hrefForRule(id) } })]),
                     renderClassOptionContent({ id, name: loaded.name, kind: loaded.kind,
                         definition: loaded.definition }, { ...dependencies, embedded: true }));
             }).catch(() => {
@@ -293,13 +326,13 @@ function renderOption(option, dependencies) {
                 requested = false;
                 detail.replaceChildren(node("p", { text:
                     "Option detail unavailable. Close and reopen to retry, or open the full native rule." }));
-                appendRuleLink(detail, id, dependencies);
+                if (!compact) appendRuleLink(detail, id, dependencies);
             });
         });
     } else {
         detail.append(node("p", { text: "Open the native rule for its complete definition." }));
     }
-    if (typeof getRule !== "function") appendRuleLink(detail, id, dependencies);
+    if (typeof getRule !== "function" && !compact) appendRuleLink(detail, id, dependencies);
     disclosure.append(detail);
     row.append(disclosure);
     return row;
@@ -313,7 +346,7 @@ function renderSelectionDirectory(options, systemName, dependencies) {
     const list = node("ul", { className: "native-class-customization-options native-class-choice-directory" },
         ...options.map(option => renderOption(option, dependencies)));
     // Preserve concise single-option pages; larger catalogs need search.
-    if (options.length <= 1) return [list];
+    if (options.length <= (dependencies.inlinePreview ? 4 : 1)) return [list];
     const search = node("input", { attributes: { type: "search",
         "aria-label": "Filter " + systemName + " options by name", placeholder: "Find a rule" } });
     const count = node("p", { className: "native-class-help", attributes: { role: "status", "aria-live": "polite" } });
@@ -338,11 +371,9 @@ function renderSelectionDirectory(options, systemName, dependencies) {
 
 function renderOptionList(options, systemName, dependencies) {
     const { node, maximumClassLevel } = dependencies;
-    if (dependencies.compactOverview) return renderSelectionDirectory(options, systemName, dependencies);
-    const smallSystem = dependencies.category === "pact"
-        || systemName.toLowerCase() === "pact";
-    if (smallSystem) return [node("ul", { className: "native-class-customization-options" },
-        ...options.map(option => renderOption(option, dependencies)))];
+    const pactDirectory = dependencies.category === "pact" || systemName.toLowerCase() === "pact";
+    if (dependencies.compactOverview || pactDirectory) return renderSelectionDirectory(options, systemName,
+        { ...dependencies, compactOverview: true, inlinePreview: pactDirectory });
     const result = node("p", { className: "native-class-help", attributes: { role: "status", "aria-live": "polite" } });
     const search = node("input", { attributes: { type: "search",
         "aria-label": `Filter ${systemName} options by name`, placeholder: `Search ${systemName.toLowerCase()}` } });
@@ -659,7 +690,7 @@ function renderPublishedSelections(key, source, { node, renderValue }) {
 /** Display independently published options and presets without applying choices. */
 export function renderClassCustomizations(definition, dependencies) {
     const { node, renderValue, fallbackFields } = dependencies;
-    const systems = normalizedSystems(definition);
+    const systems = classSystemRoutes(definition);
     const presets = findPresets(definition);
     const extras = fallbackFields.filter(([, key]) => definition[key] !== undefined && definition[key] !== null
         && key !== "customizationSystems" && key !== "subclassPresets");
@@ -670,16 +701,11 @@ export function renderClassCustomizations(definition, dependencies) {
     if (systems.length) {
         wrapper.append(node("p", { className: "native-class-help", text:
             "Explore how this class is configured. These are rule references, not a character builder." }));
-        const panels = systems.map(system => renderSystem(system, dependencies));
-        const keys = new Set();
-        for (const panel of panels) {
-            const { id, category, name } = panel.classWikiSystem;
-            const key = id || category || name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-            let fragment = "native-class-system-" + encodeURIComponent(key);
-            for (let suffix = 2; keys.has(fragment); suffix++) fragment = "native-class-system-" + encodeURIComponent(key) + "-" + suffix;
-            keys.add(fragment);
-            panel.setAttribute("id", fragment);
-        }
+        const panels = systems.map(system => {
+            const panel = renderSystem(system, dependencies);
+            panel.setAttribute("id", system.fragment);
+            return panel;
+        });
         wrapper.classWikiSystems = panels;
         // Show the first customization system without requiring a second click.
         // Independent rule discovery still happens only when that panel opens.

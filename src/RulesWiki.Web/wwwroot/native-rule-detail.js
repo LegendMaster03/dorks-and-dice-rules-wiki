@@ -1,5 +1,6 @@
 import { renderClassOptionContent, installClassReferenceStyles } from "./native-class-option-detail.js";
 import { renderClassReferencePreview } from "./native-class-reference-preview.js";
+import { wrapClassOptionNavigation } from "./native-class-option-navigation.js";
 import { renderNestedClassOptions } from "./native-class-customization.js";
 import { renderNativeClass } from "./native-class-detail.js";
 import { renderNativeMonster } from "./native-monster-detail.js";
@@ -143,7 +144,9 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             for (const group of nested) if (group.ownerId) page.append(renderNestedClassOptions(group, { node: element, renderValue: renderNativeValue,
                 hrefForRule, searchRules: filters => reader.search(filters), getRule: id => reader.resolve(id), fingerprint: detail.fingerprint }));
         }
-        article.replaceChildren(page);
+        article.replaceChildren(wrapClassOptionNavigation(page, payload, {
+            node: element, reader, hrefForRule, fingerprint: detail.fingerprint
+        }));
     } else if (rule.kind === "monster") {
         // Preserve the existing native monster renderer on Wiki main.
         // Monster content remains owned by its specialized stat-block view.

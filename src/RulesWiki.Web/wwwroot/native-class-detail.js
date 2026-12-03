@@ -1,5 +1,5 @@
 import { scrollNativeClassTarget } from "./native-class-navigation.js";
-import { renderClassCustomizations, discoverOwnedOptions } from "./native-class-customization.js";
+import { renderClassCustomizations, discoverOwnedOptions, classSystemLabel } from "./native-class-customization.js";
 import { createClassReturnState } from "./native-class-view-state.js";
 import { ruleParagraphs } from "./native-class-option-detail.js";
 import { readingKey } from "./rules-context.js";
@@ -652,9 +652,7 @@ export function renderNativeClass(rule, {
             ...(definition.separateGrants.pactMagicSlotsRecover === "short-or-long-rest" ? [node("p", { text:
                 "Pact Magic slots recover on a Short or Long Rest." })] : [])) : null;
     const systems = customization?.classWikiSystems ?? [];
-    const systemLabels = { patron: "Patrons", pact: "Pacts", invocation: "Invocations",
-        "artistic-expression": "Artistic Expressions" };
-    const systemLabel = panel => systemLabels[panel.classWikiSystem.category] || panel.classWikiSystem.name;
+    const systemLabel = panel => classSystemLabel(panel.classWikiSystem);
     if (systems.length) {
         const cards = node("div", { className: "native-class-overview-cards" });
         for (const panel of systems) {
@@ -668,11 +666,13 @@ export function renderNativeClass(rule, {
                 cards.append(node("article", { className: "native-class-overview-card" },
                     node("h3", { text: "Artistic Specializations" }),
                     node("p", { text: "Which progression path do you follow within your Expression?" }),
-                    node("span", { className: "native-class-explore-note", text: "Explore within each Expression." })));
+                    node("a", { className: "native-class-explore", text: "Explore within each Expression",
+                        attributes: { href: "#" + panel.getAttribute("id") } })));
                 cards.append(node("article", { className: "native-class-overview-card" },
                     node("h3", { text: "Artistic Techniques" }),
                     node("p", { text: "How do you customize your art through elective capabilities?" }),
-                    node("span", { className: "native-class-explore-note", text: "Explore within each Expression." })));
+                    node("a", { className: "native-class-explore", text: "Explore within each Expression",
+                        attributes: { href: "#" + panel.getAttribute("id") } })));
             }
         }
         overview.append(cards);
