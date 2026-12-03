@@ -23,12 +23,12 @@ const styles = ["rules-core.css", "rules-core-detail.css", "rules-wiki-shell.css
 const dom = new JSDOM('<div class="native-class-reference"></div>', {pretendToBeVisual:true});
 globalThis.document = dom.window.document;
 const previewHost = document.querySelector(".native-class-reference");
-const flavors = [{value:37,label:"Sweet"},{value:83,label:"Bitter"}];
+const flavors = [{value:37,label:"Sweet"},{value:83,label:"Sour"}];
 const batch = {
     title:"Batch",description:"Core supplied reference",facts:[],tables:[],
     controls:Array.from({length:10},(_,i)=>({key:"portion"+i,label:"Portion "+(i+1),kind:"choice",
         value:flavors[i%2].value,options:flavors,group:"Individual portion flavors"})),
-    groups:[{title:"Magical flavors",cards:flavors.map(o=>({title:o.label,facts:[{label:"Effect",value:"Reference effect"}]}))},
+    groups:[{title:"Magical flavors",cards:flavors.map(o=>({title:o.label,facts:o.label==="Sour"?[{label:"Additional acid damage per qualifying weapon hit",value:"d8"}]:[{label:"Effect",value:"Reference effect"}]}))},
         {title:"Hypothetical prepared batch",cards:Array.from({length:10},(_,i)=>({title:"Portion "+(i+1),
             facts:[{label:"Flavor",value:flavors[i%2].label}]}))}]
 };
@@ -149,6 +149,13 @@ try {
         for(const element of reference.querySelectorAll(".native-class-portion-grid,.native-class-portion,.native-class-preview-size-grid,.native-class-preview-size,.native-class-preview-control")) {
             if(rect(element).width>0) assertFits(element,element.className);
         }
+        // The real Sour label previously squeezed d8 into two lines.
+        const die = [...reference.querySelectorAll(".native-class-flavor-effects dd")].find(node=>node.textContent==="d8");
+        check(!!die,"Rendered Sour die is present");
+        const textRange = document.createRange();
+        textRange.selectNodeContents(die);
+        check(textRange.getClientRects().length===1,"Die notation stays on one line");
+        assertFits(die.closest("article"),"Sour card");
         for(const input of reference.querySelectorAll(".native-class-portion select")) {
             const card = input.closest(".native-class-portion");
             check(rect(input).right <= rect(card).right + 2, "Portion selector stays in card");
