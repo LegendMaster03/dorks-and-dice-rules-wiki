@@ -22,7 +22,10 @@ const searches = [];
 const root = document.getElementById("tool-root");
 const records = [
     { nativeId: "class.warlock", displayName: "Warlock", entityType: "class" },
-    { nativeId: "condition.blinded", displayName: "Blinded", entityType: "condition" }
+    { nativeId: "condition.blinded", displayName: "Blinded", entityType: "condition" },
+    { nativeId: "patron.warlock.example", displayName: "Example Patron", entityType: "patron" },
+    { nativeId: "pact.warlock.example", displayName: "Example Pact", entityType: "pact" },
+    { nativeId: "invocation.example", displayName: "Example Invocation", entityType: "invocation" }
 ];
 const app = {
     root, hostContext: { toolBasePath: "/tools/rules-wiki" }, browserFilters: { entityType: "", query: "" },
@@ -32,9 +35,10 @@ const app = {
         async searchNativeRules(id, filters) {
             searches.push(filters.q);
             const matches = records.filter(r => (!filters.category || r.entityType === filters.category)
-                && (!filters.q || (filters.q === "owner" && r.entityType === "class")));
+                && (!filters.q || (filters.q === "owner" && r.entityType === "class")
+                    || r.displayName.toLowerCase().includes(filters.q.toLowerCase())));
             return { rulesetId: id, fingerprint, total: matches.length, offset: filters.offset, limit: filters.limit,
-                categoryFacets: [{ kind: "class", count: 1 }, { kind: "condition", count: 1 }],
+                categoryFacets: records.map(r=>({kind:r.entityType,count:1})),
                 rules: matches.slice(filters.offset, filters.offset + filters.limit).map(r => ({ id: r.nativeId, name: r.displayName, kind: r.entityType })) };
         },
         getNativeRule: async (id, key) => ({ rulesetId: id, fingerprint,
@@ -56,6 +60,17 @@ await app.prepareWikiExperience();
 await app.render();
 assert.ok(root.querySelector(".wiki-home"));
 assert.equal(root.textContent.includes("Content updates"), false);
+for(const container of [root.querySelector(".wiki-ribbon"),root.querySelector(".wiki-home-grid")]){
+    const labels=[...container.querySelectorAll("button")].map(button=>button.textContent.trim());
+    assert.ok(labels.includes("Classes"));
+    for(const category of ["Patrons","Pacts","Invocations"]) assert.ok(!labels.includes(category),category+" belongs within the class");
+    assert.ok(!container.textContent.includes("Other categories"),"Hidden class categories must not reappear in catch-all navigation");
+}
+for(const kind of ["patron","pact","invocation"]){
+    const result=await app.api.getGlobalRulesCatalog({query:"Example "+kind},app.rulesetReader);
+    assert.equal(result.rules[0].entityType,kind,"Global search retains class-owned rules");
+    assert.equal((await app.rulesetReader.resolve(result.rules[0].nativeId)).rule.kind,kind,"Direct native rule remains readable");
+}
 const ownerSearch = await app.api.getGlobalRulesCatalog({ query: "owner" }, app.rulesetReader);
 assert.equal(ownerSearch.rules[0].nativeId, "class.warlock", "Keep native search matches beyond display names");
 await app.api.getGlobalRulesCatalog({ query: "owner", offset: 1 }, app.rulesetReader);
