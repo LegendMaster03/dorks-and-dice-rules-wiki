@@ -68,6 +68,8 @@ function linkedOptions(value) {
             id: option.id,
             name: typeof option.name === "string" ? option.name : null,
             ...(Number.isInteger(option.minimumLevel) ? { minimumLevel: option.minimumLevel } : {}),
+            ...(typeof option.repeatable === "boolean" ? { repeatable: option.repeatable } : {}),
+            ...(typeof option.description === "string" ? { description: option.description } : {}),
             ...(Object.hasOwn(option, "requiredPact") &&
                 (option.requiredPact === null || NATIVE_ID.test(option.requiredPact))
                 ? { requiredPact: option.requiredPact } : {})
@@ -219,7 +221,7 @@ export async function discoverOwnedOptions(category, classId, {
                     minimumLevel: loaded.definition.minimumWarlockLevel ?? loaded.definition.availableAtWarlockLevel
                         ?? loaded.definition.minimumBardLevel ?? loaded.definition.minimumClassLevel
                         ?? loaded.definition.availableAtClassLevel ?? loaded.definition.minimumLevel ?? null,
-                    requiredPact: loaded.definition.requiredPact ?? null,
+                    ...(Object.hasOwn(loaded.definition, "requiredPact") ? { requiredPact: loaded.definition.requiredPact } : {}),
                     repeatable: loaded.definition.repeatable ?? null,
                     description: loaded.definition.description ?? null } : null;
         }));
@@ -312,7 +314,7 @@ function renderSelectionDirectory(options, systemName, dependencies) {
         const query = String(search.value ?? "").trim().toLowerCase();
         let visible = 0;
         options.forEach((option, index) => {
-            const match = !query || [option.name, option.description].some(value =>
+            const match = !query || [option.name || displayOptionId(option.id), option.description].some(value =>
                 typeof value === "string" && value.toLowerCase().includes(query));
             list.children[index].hidden = !match;
             if (match) visible++;
@@ -410,8 +412,8 @@ function renderOptionList(options, systemName, dependencies) {
             const matchesLevel = level === null || !Number.isInteger(option.minimumLevel)
                 || option.minimumLevel <= level;
             const mode = pactMode?.value || "only";
-            const matchesPact = !pact || (pact === "none" || mode === "generic" ? !option.requiredPact
-                : option.requiredPact === pact || (mode === "eligible" && !option.requiredPact));
+            const matchesPact = !pact || (pact === "none" || mode === "generic" ? option.requiredPact === null
+                : option.requiredPact === pact || (mode === "eligible" && option.requiredPact === null));
             const matchesRepeat = !repeat || option.repeatable === (repeat === "yes");
             return matchesName && matchesLevel && matchesPact && matchesRepeat;
         });

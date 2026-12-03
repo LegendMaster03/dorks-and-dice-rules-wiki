@@ -596,7 +596,7 @@ const filterExample = renderNativeClass(rule("FilterExample", {
 }), { renderValue });
 const facetControls = nodes(filterExample, el => el.className === "native-class-option-filters")[0];
 const selectors = nodes(facetControls, el => el.tagName === "SELECT");
-assert.equal(selectors.length, 2, "Native prerequisites should expose level and Pact facets");
+assert.equal(selectors.length, 3, "Native prerequisites should expose level, Pact and availability-mode facets");
 assert.match(filterExample.textContent, /not a character eligibility check/);
 const filterRows = nodes(filterExample, el => el.className === "native-class-customization-option");
 selectors[0].value = "4";
@@ -609,6 +609,14 @@ selectors[1].value = "pact.warlock.chain";
 selectors[1].dispatch("change");
 assert.deepEqual(filterRows.filter(el => !el.hidden).map(el => el.attrs["data-option-id"]),
     ["invocation.example.chain"]);
+selectors[2].value = "eligible";
+selectors[2].dispatch("change");
+assert.deepEqual(filterRows.filter(el => !el.hidden).map(el => el.attrs["data-option-id"]),
+    ["invocation.example.general", "invocation.example.chain", "invocation.example.novice"]);
+selectors[2].value = "generic";
+selectors[2].dispatch("change");
+assert.deepEqual(filterRows.filter(el => !el.hidden).map(el => el.attrs["data-option-id"]),
+    ["invocation.example.general", "invocation.example.novice"]);
 selectors[1].value = "none";
 selectors[1].dispatch("change");
 assert.equal(filterRows.filter(el => !el.hidden).length, 2);
