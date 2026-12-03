@@ -30,6 +30,12 @@ const PREFERRED_COLUMNS = ["proficiencyBonus", "pactSlots", "pactSlotLevel",
     "channelDivinityUses", "wildShapeCharges", "cantripsKnown", "ordinaryCantripsKnown",
     "ordinarySpellsKnown", "leveledSpellsKnown", "weaponMasteryChoices"];
 const expandedName = key => COLUMN_LABELS[key] ?? label(key);
+// Column membership follows the published class progression schema, not the
+// class name. Presentation groups do not imply additional grants or costs.
+const MAGIC_COLUMNS = new Set(["pactSlots", "pactSlotLevel", "ordinaryCantripsKnown",
+    "ordinarySpellsKnown", "cantripsKnown", "leveledSpellsKnown", "maximumSpellAccessLevel",
+    "mysticArcanumSpellLevels", "mysticArcanumLevels", "mysticArcanumSpellLevel"]);
+const isMagicColumn = key => MAGIC_COLUMNS.has(key) || key.startsWith("spellSlotsBySpellLevel:");
 const CUSTOMIZATION_FIELDS = [
     ["Class options", "classOptions"],
     ["Wizard specialization", "wizardSpecialization"],
@@ -143,6 +149,10 @@ function scalarColumns(rows) {
 }
 
 function progressionCell(row, key) {
+    if (key.startsWith("spellSlotsBySpellLevel:")) {
+        const value = row.spellSlotsBySpellLevel?.[Number(key.split(":")[1])];
+        return Number.isInteger(value) && value > 0 ? value : "—";
+    }
     if (key === "baseAttackBonus") return row.baseAttackBonus ?? "—";
     if (["fortitude", "reflex", "will"].includes(key)) return row.baseSaves?.[key] ?? "—";
     const value = row[key];
@@ -171,6 +181,14 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
         ...[...new Set(rows.flatMap(row => Object.keys(row).filter(key =>
             /Milestones$/.test(key) && Array.isArray(row[key]) && row[key].every(item => typeof item === "string"))))],
         ...scalarColumns(rows)];
+    const slotsPublished = rows.some(row => Array.isArray(row.spellSlotsBySpellLevel));
+    const splitViews = !presentation && (slotsPublished || keys.some(key => isMagicColumn(key) &&
+        rows.some(row => row[key] !== undefined)));
+    if (splitViews && slotsPublished) {
+        const slotTiers = Math.max(0, ...rows.map(row =>
+            Array.isArray(row.spellSlotsBySpellLevel) ? row.spellSlotsBySpellLevel.length : 0));
+        for (let i = 0; i < slotTiers; i++) keys.push("spellSlotsBySpellLevel:" + i);
+    }
     const seen = new Set();
     const candidates = keys.filter(key => !seen.has(key) && seen.add(key));
     const displayed = candidates.filter(key => key === "level" || key === "featureGrants"
@@ -183,20 +201,20 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     head.append(node("tr", {}, ...displayed.map(key => node("th", {
         text: key === "level" ? "Level" : key === "featureGrants" ? "Features" :
             key === "baseAttackBonus" ? "BAB" : ["fortitude", "reflex", "will"].includes(key)
-                ? label(key) : expandedName(key),
-        className: focused.has(key) ? "" : "native-class-extra-column",
-        attributes: { scope: "col" }
+                ? label(key) : key.startsWith("spellSlotsBySpellLevel:") ? "Slot " + (Number(key.split(":")[1]) + 1) : expandedName(key),
+        className: splitViews || focused.has(key) ? "" : "native-class-extra-column",
+        attributes: { scope: "col", "data-progression-column": key }
     }))));
     const body = node("tbody");
     const levelRows = new Map();
     for (const row of rows) {
         const tr = node("tr", { attributes: { "data-class-level": row.level } });
         for (const key of displayed) {
-            const extra = focused.has(key) ? "" : "native-class-extra-column";
+            const extra = splitViews || focused.has(key) ? "" : "native-class-extra-column";
             if (key === "level") {
-                tr.append(node("th", { text: row.level, attributes: { scope: "row" } }));
+                tr.append(node("th", { text: row.level, attributes: { scope: "row", "data-progression-column": key } }));
             } else if (key === "featureGrants") {
-                const cell = node("td", { className: "native-class-table-features" });
+                const cell = node("td", { className: "native-class-table-features", attributes: { "data-progression-column": key } });
                 for (const id of row.featureGrants ?? []) {
                     const link = node("a", { text: featureName(id), className: "native-class-feature-short",
                         attributes: { href: `#${featureAnchor(id, row.level, firstLevel)}` } });
@@ -211,7 +229,7 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
                 if (!cell.children.length) cell.textContent = "—";
                 tr.append(cell);
             } else {
-                tr.append(node("td", { className: extra, text: progressionCell(row, key) }));
+                tr.append(node("td", { className: extra, text: progressionCell(row, key), attributes: { "data-progression-column": key } }));
             }
         }
         body.append(tr);
@@ -224,7 +242,27 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     const sectionNode = section("native-class-progression", "Class advancement",
         node("p", { className: "native-class-help", text: "Follow a feature link to read its rules. Additional progression statistics remain available below." }));
     const controls = node("div", { className: "native-class-controls" });
-    if (displayed.some(key => !focused.has(key))) {
+    if (splitViews) {
+        const modes = [["class", "Class & features"], ["magic", slotsPublished ? "Spellcasting" : "Pact Magic"], ["all", "Full table"]];
+        const group = node("div", { className: "native-class-progression-tabs", attributes: { role: "group", "aria-label": "Progression view" } });
+        const buttons = new Map();
+        const apply = mode => {
+            wrap.setAttribute("data-progression-view", mode);
+            for (const [value, button] of buttons) button.setAttribute("aria-pressed", String(value === mode));
+            const visible = key => key === "level" || mode === "all" ||
+                (mode === "magic" ? isMagicColumn(key) : !isMagicColumn(key));
+            for (const tr of [head.children[0], ...body.children])
+                for (let i = 0; i < displayed.length; i++) tr.children[i].hidden = !visible(displayed[i]);
+        };
+        for (const [value, title] of modes) {
+            const button = node("button", { text: title, attributes: { type: "button", "data-progression-view": value },
+                onClick: () => apply(value) });
+            buttons.set(value, button);
+            group.append(button);
+        }
+        controls.append(group);
+        apply("class");
+    } else if (displayed.some(key => !focused.has(key))) {
         const extended = node("input", { attributes: { type: "checkbox", "aria-label": "Show all progression columns" } });
         extended.addEventListener("change", () => wrap.classList.toggle("is-expanded", extended.checked));
         controls.append(node("label", { className: "native-class-columns-toggle" }, extended,
@@ -232,7 +270,9 @@ function renderProgression(rows, renderValue, firstLevel, registerLabel, hrefFor
     }
     if (controls.children.length) sectionNode.append(controls);
     sectionNode.append(wrap);
-    if (rows.some(row => Array.isArray(row.spellSlotsBySpellLevel))) {
+    if (splitViews && slotsPublished) sectionNode.append(node("p", { className: "native-class-help", text:
+        "Spell slot progression by spell level uses the published class contribution. Slot columns show the spell level, not the character level." }));
+    if (!splitViews && slotsPublished) {
         const slots = node("details", { className: "native-class-disclosure" },
             node("summary", { text: "Spell slot progression by spell level" }));
         const spellTable = node("table", { className: "native-class-table native-class-spell-table" });

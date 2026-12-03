@@ -629,3 +629,11 @@
         border: 1px solid var(--bs-border-color); border-radius: .35rem; background: var(--bs-body-bg); color: inherit;
     }
 }
+
+/* Shared progression views: keep one authored table and change only visibility. */
+.native-class-progression-tabs { display:flex; flex-wrap:wrap; gap:.25rem; width:100%; border-bottom:1px solid var(--bs-border-color); }
+.native-class-progression-tabs button { padding:.6rem .8rem; border:0; border-bottom:3px solid transparent; background:transparent; color:var(--bs-secondary-color); font:inherit; }
+.native-class-progression-tabs button[aria-pressed="true"] { color:var(--bs-body-color); border-bottom-color:var(--bs-primary); font-weight:650; }
+.native-class-progression-tabs button:focus-visible { outline:2px solid var(--bs-primary); outline-offset:2px; }
+.native-class-table [data-progression-column][hidden] { display:none !important; }
+@media(max-width:540px){ .native-class-progression-tabs button { padding:.5rem .55rem; font-size:.8rem; } }

@@ -530,8 +530,10 @@ assert.ok(sections.some(el => el.attrs.id === "native-class-progression"),
     "Detailed advancement must remain accessible as an independent panel");
 assert.match(visual.textContent, /Choose 2 from Arcana, History/);
 const visualThs = nodes(visual, el => el.tagName === "TH" && el.attrs.scope === "col");
-assert.equal(visualThs.filter(el => !el.className.includes("native-class-extra-column")).length, 7,
-    "Published class resource counts must be visible in the primary progression table");
+assert.ok(visualThs.some(el => el.textContent === "Invocations" && !el.hidden),
+    "Class resource counts must remain visible in the class progression view");
+assert.ok(visualThs.some(el => el.textContent === "Pact slots" && el.hidden),
+    "Spell resources belong in the separate magic view");
 const visualGroups = nodes(visual, el => el.className === "native-class-feature-level");
 assert.equal(visualGroups.length, 2);
 assert.equal(visualGroups[0].tagName, "DETAILS");
@@ -553,13 +555,14 @@ for (const callback of progressSection.listeners.get("click") ?? []) {
 assert.equal(visualGroups[0].open, true);
 assert.equal(visualFeature.open, true);
 assert.ok(visualGroups[0].classList.contains("is-selected"));
-const columnToggle = nodes(visual, el => el.tagName === "INPUT" &&
-    el.attrs["aria-label"] === "Show all progression columns")[0];
-assert.ok(columnToggle);
-columnToggle.checked = true;
-columnToggle.dispatch("change");
-assert.equal(nodes(visual, el => el.className.includes("native-class-table-scroll")
-    && el.classList.contains("is-expanded")).length, 1);
+const magicTab = nodes(visual, el => el.tagName === "BUTTON" && el.attrs["data-progression-view"] === "magic")[0];
+assert.ok(magicTab);
+magicTab.dispatch("click");
+assert.ok(visualThs.some(el => el.textContent === "Pact slots" && !el.hidden));
+assert.ok(visualThs.some(el => el.textContent === "Invocations" && el.hidden));
+const fullTab = nodes(visual, el => el.tagName === "BUTTON" && el.attrs["data-progression-view"] === "all")[0];
+fullTab.dispatch("click");
+assert.ok(visualThs.every(el => !el.hidden));
 assert.match(visual.textContent, /retained/, "Unrecognized class data must remain accessible");
 
 const manyOptions = Array.from({ length: 25 }, (_, index) => ({
