@@ -35,6 +35,19 @@ add({ id: bardId, kind: "class", name: "Bard", definition: {
 }});
 add({ id: systemId, kind: "rule", name: "Artistic Expressions", classId: bardId, expressionIds: ids });
 for (let i = 0; i < ids.length; i++) add(expression(i));
+// Synthetic authored feature shapes exercise automatic Expression progression
+// separately from elective Techniques. No Bard balance decisions are implied.
+const expressionFeatureId = "class-feature.test.expression-advance";
+add({ id: expressionFeatureId, kind: "class-feature", name: "Authored linked feature",
+    description: "Feature detail supplied by the catalog." });
+records.get(expression(0).id).features = [
+    { level: 1, name: "Foundation", description: "Foundational Expression rule." },
+    { level: 8, name: "Ordinary improvement", description: "Granted by the Expression at this level." }
+];
+records.get(expression(0).id).progression = [
+    { level: 4, featureGrants: [expressionFeatureId] },
+    { level: 12, featureGrants: [expressionFeatureId] }
+];
 for (let i = 0; i < 105; i++) add(technique(i));
 add({ ...technique(106), parentExpression: expression(1).id });
 add({ ...expression(50), parentClass: "class.other" });
@@ -91,6 +104,14 @@ assert.equal(mount.querySelector(".native-class-choice-directory li:not([hidden]
 const staleReader = await open(expression(0).id);
 await wait(() => mount.querySelectorAll("[data-option-id]").length === 105);
 assert.ok(reads.some(read => read.category === "artistic-technique" && read.offset === 100));
+const featureSchedule = mount.querySelector(".native-class-option-progression");
+assert.ok(featureSchedule, "Expression has its own ordinary feature progression");
+assert.deepEqual([...featureSchedule.querySelectorAll("tbody th")].map(th => Number(th.textContent)), [1, 4, 8, 12]);
+assert.equal(featureSchedule.querySelectorAll('a[href="/rules/' + expressionFeatureId + '"]').length, 2);
+assert.match(mount.textContent, /Granted by the Expression at this level/);
+assert.equal(featureSchedule.querySelectorAll("[data-option-id]").length, 0);
+assert.equal(mount.querySelector('[data-option-id="' + expressionFeatureId + '"]'), null,
+    "Ordinary Expression features must not enter the elective Technique catalog");
 assert.equal(mount.querySelector('[data-option-id="' + technique(106).id + '"]'), null);
 let row = mount.querySelector('[data-option-id="' + technique(0).id + '"]');
 row.querySelector("details").open = true;
@@ -99,7 +120,7 @@ assert.match(row.textContent, /Prerequisites/);
 
 // Publish an isolated next snapshot through the same interface, with no renderer change.
 fingerprint = "b".repeat(64);
-add(expression(16));
+add({ ...expression(16), features: [{ level: 11, name: "Revised ordinary feature", description: "Reclassified in the new snapshot." }] });
 records.get(systemId).expressionIds = [...ids.slice(1), expression(16).id];
 records.delete(expression(0).id);
 add({ ...technique(106), id: "artistic-technique.test.new", parentExpression: expression(16).id,
@@ -109,6 +130,9 @@ await open(bardId);
 await wait(() => mount.querySelector('[data-option-id="' + expression(16).id + '"]'));
 assert.equal(mount.querySelector('[data-option-id="' + expression(0).id + '"]'), null);
 await open(expression(16).id);
+assert.deepEqual([...mount.querySelectorAll(".native-class-option-progression tbody th")].map(th => Number(th.textContent)), [11]);
+assert.match(mount.textContent, /Reclassified in the new snapshot/);
+assert.doesNotMatch(mount.textContent, /Ordinary improvement/);
 await wait(() => mount.querySelector('[data-option-id="artistic-technique.test.new"]'));
 row = mount.querySelector('[data-option-id="artistic-technique.test.new"]');
 assert.match(row.textContent, /Level 6\+/);

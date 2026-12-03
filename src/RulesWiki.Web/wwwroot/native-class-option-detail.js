@@ -29,6 +29,55 @@ export function normalizeClassOption(rule) {
         kind: rule.kind || source.kind, definition };
 }
 
+// A selection may grant ordinary features at authored class levels, independently
+// of any elective options nested beneath it. Reuse the existing native feature
+// and advancement shapes; do not derive grants from prerequisites or names.
+const nativeId = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+const validLevel = value => Number.isSafeInteger(value) && value > 0;
+function renderOptionProgression(definition, { node, hrefForRule, heading, handled }) {
+    const rows = new Map();
+    const add = (level, key, name, id = null) => {
+        if (!rows.has(level)) rows.set(level, new Map());
+        const entries = rows.get(level);
+        if (!entries.has(key)) entries.set(key, { name, id });
+    };
+    const features = Array.isArray(definition.features) && definition.features.every(feature =>
+        feature && typeof feature.name === "string" && validLevel(feature.level)) ? definition.features : [];
+    for (const [index, feature] of features.entries()) {
+        const id = typeof feature.id === "string" && nativeId.test(feature.id) ? feature.id : null;
+        add(feature.level, id || "inline:" + index, feature.name, id);
+    }
+    // This is the same explicit featureGrants shape already consumed by class
+    // advancement. Unknown fields remain in the complete source disclosure.
+    const progression = definition.progression;
+    const validProgression = Array.isArray(progression) && progression.length > 0 &&
+        progression.every(row => row && validLevel(row.level) &&
+            Array.isArray(row.featureGrants) && row.featureGrants.every(id =>
+                typeof id === "string" && nativeId.test(id)));
+    if (validProgression) {
+        for (const row of progression) {
+            if (!rows.has(row.level)) rows.set(row.level, new Map());
+            for (const id of row.featureGrants) add(row.level, id, referenceName(id), id);
+        }
+        if (progression.every(row => Object.keys(row).every(key => key === "level" || key === "featureGrants")))
+            handled.add("progression");
+    }
+    if (!rows.size) return null;
+    const table = node("table", { className: "native-class-option-spells native-class-option-progression" },
+        node("thead", {}, node("tr", {},
+            node("th", { text: "Class level", attributes: { scope: "col" } }),
+            node("th", { text: "Features", attributes: { scope: "col" } }))),
+        node("tbody", {}, ...[...rows.entries()].sort(([a], [b]) => a - b).map(([level, entries]) =>
+            node("tr", {},
+                node("th", { text: level, attributes: { scope: "row" } }),
+                node("td", {}, ...(entries.size ? [...entries.values()].map(({name,id}) =>
+                    node("div", {}, id && hrefForRule
+                        ? node("a", { text: name, attributes: { href: hrefForRule(id) } })
+                        : node("span", { text: name }))) : [node("span", { text: "—" })]))))));
+    return node("section", { className: "native-class-option-rules" },
+        node(heading, { text: "Feature progression" }), table);
+}
+
 /** Render embedded and standalone class options from the same native record. */
 export function renderClassOptionContent(rule, { node, renderValue, hrefForRule, embedded = false }) {
     const loaded = normalizeClassOption(rule);
@@ -102,11 +151,13 @@ export function renderClassOptionContent(rule, { node, renderValue, hrefForRule,
         root.append(node("section", { className: "native-class-option-improvement" },
             node(sectionHeading, { text: `Level ${improvement[1]} · Deepened Pact` }), ...ruleParagraphs(value, node)));
     }
+    const featureProgression = renderOptionProgression(definition, { node, hrefForRule, heading: sectionHeading, handled });
+    if (featureProgression) root.append(featureProgression);
     if (Array.isArray(definition.features) && definition.features.every(feature =>
-        feature && typeof feature.name === "string" && Number.isInteger(feature.level))) {
+        feature && typeof feature.name === "string" && validLevel(feature.level))) {
         handled.add("features");
         root.append(node("section", { className: "native-class-option-rules" },
-            node(sectionHeading, { text: kind === "patron" ? "Patron features" : "Option features" }),
+            node(sectionHeading, { text: kind === "patron" ? "Patron features" : kind === "artistic-expression" ? "Expression features" : "Option features" }),
             ...definition.features.map(feature => {
                 const section = node("section", { className: "native-class-option-feature" },
                     node(featureHeading, { text: `Level ${feature.level} · ${feature.name}` }));
