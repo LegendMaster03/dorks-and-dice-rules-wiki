@@ -142,6 +142,8 @@ await wait(() => mount.querySelectorAll(".native-class-choice-directory li").len
 assert.equal(mount.querySelector("#native-class-overview").hidden, false);
 assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-choice-symbol").length, 3);
 assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-overview-explanation").length, 3);
+assert.equal(mount.querySelectorAll(".native-class-overview-card .native-class-explore").length,1);
+assert.match(mount.querySelector(".native-class-overview-card .native-class-explore").textContent,/Expressions, Specializations and Techniques/);
 assert.deepEqual([...mount.querySelectorAll(".native-class-overview-card h3")].map(n=>n.textContent),
     ["Artistic Expression","Artistic Specializations","Artistic Techniques"]);
 assert.match(mount.querySelector(".native-class-overview-card").textContent,/associated training, and Casting Method/);
