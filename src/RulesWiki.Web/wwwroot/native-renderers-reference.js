@@ -83,7 +83,7 @@ function content(input, value) {
 const referenceFields = new Set(["catalogReferences", "parentId", "baseItemId", "variantOf", "traitId",
     "parentSkill", "childSkills", "family", "competencyIds", "skillId", "skill", "actionId",
     "craftingRecipeId", "producesDefinitionId", "speciesId", "subspeciesId", "parentSpecies", "parentAncestry",
-    "parent", "defaultUpbringing", "ruleId", "groupIds", "requiresTraitDefinitionId"]);
+    "parent", "defaultUpbringing", "ruleId", "groupIds", "parentGroupIds", "equipmentTypeId", "requiresTraitDefinitionId"]);
 function explicitReferences(record, rulesetId) {
     const ids = new Set();
     const add = value => {
