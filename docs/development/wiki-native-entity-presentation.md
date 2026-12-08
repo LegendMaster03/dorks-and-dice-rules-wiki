@@ -93,3 +93,7 @@ The integrated test always requires B's actual Markdown/table/tag rendering and 
 - Reverse membership for skill families and document child sections is not computed from display names or by crawling the entire catalog. Authored forward references and parent links remain available; a bounded navigation/query enhancement belongs with A/Core if needed.
 - First-party concrete spell/item records and standalone Heritage/Manifestation entity families were not identified at the pinned revision. No fabricated mechanics or fixtures were introduced. Actual loader-expanded origin projections, additional unknown imported shards, and complex construct recipes merit integrated visual review.
 - The first-party legacy condition renderer, class/creature ownership, authorization, campaign rules, source imports and deployment remain unchanged. No main merge or deployment is authorized.
+
+### Ordinary armor reference
+
+First-party ordinary armor types display their authored physical protection, avoidance, ACP, speed adjustment, reference mass/size and donning/removal duration. Qualification group links remain scoped. Ordinary item records link to the native equipment type; variants marked unresolved do not acquire base stats. Shield types display their authored shield contribution and speed adjustment. The Wiki does not compute wearer AC or inherit modified item mechanics. Fixtures for this increment are pinned to Rules Core c31c653e60eaa5324703a566afae2e37f7cbcf5b separately from historical fixture manifests.

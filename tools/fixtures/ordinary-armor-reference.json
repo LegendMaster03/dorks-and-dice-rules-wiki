@@ -1,0 +1,128 @@
+{
+  "sourceRepository": "LegendMaster03/dorks-and-dice-rules-core",
+  "sourceRevision": "c31c653e60eaa5324703a566afae2e37f7cbcf5b",
+  "equipment": [
+    {
+      "id": "equipment.armor.armored-coat",
+      "name": "Armored Coat",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.reinforced-textile"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 3,
+        "avoidanceContribution": 0,
+        "armorCheckPenalty": -1,
+        "speedAdjustmentFeet": 0,
+        "referenceWeight": 20,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 1,
+          "unit": "action"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "action"
+        }
+      }
+    },
+    {
+      "id": "equipment.armor.chain-mail",
+      "name": "Chain Mail",
+      "kind": "equipment-type",
+      "equipmentCategory": "armor",
+      "groupIds": [
+        "equipment.group.armor.medium",
+        "equipment.group.armor.family.mail"
+      ],
+      "armorStatistics": {
+        "protectionContribution": 6,
+        "avoidanceContribution": -2,
+        "armorCheckPenalty": -3,
+        "speedAdjustmentFeet": -5,
+        "referenceWeight": 40,
+        "weightUnit": "lb",
+        "referenceCreatureSize": "medium",
+        "donning": {
+          "value": 4,
+          "unit": "minute"
+        },
+        "removal": {
+          "value": 1,
+          "unit": "minute"
+        }
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "baseitem.chain-mail",
+      "name": "Chain Mail",
+      "kind": "item",
+      "inventoryCategory": "armor",
+      "equipmentTypeId": "equipment.armor.chain-mail",
+      "weight": 40,
+      "weightUnit": "lb",
+      "requiresAttunement": false,
+      "sourceReference": "working/items/equipment/chain-mail.json",
+      "srdReferences": [
+        {
+          "rulesetId": "dnd-5e",
+          "definitionId": "baseitem.chain-mail",
+          "release": "srd-5.1",
+          "sourcePath": "data/rulesets/dnd-5e/native/items/structured-11.json",
+          "sourceType": "HA",
+          "weightPounds": 55,
+          "valueCopper": 7500
+        },
+        {
+          "rulesetId": "dnd-5-5e",
+          "definitionId": "baseitem.chain-mail",
+          "release": "srd-5.2.1",
+          "sourcePath": "data/rulesets/dnd-5-5e/native/items/structured-11.json",
+          "sourceType": "HA",
+          "weightPounds": 55,
+          "valueCopper": 7500
+        }
+      ],
+      "status": "ordinary-armor-reference",
+      "manufacturedCreatureSize": "medium",
+      "designedAnatomy": "humanoid"
+    },
+    {
+      "id": "baseitem.studded-leather-armor",
+      "name": "Studded Leather Armor",
+      "kind": "item",
+      "inventoryCategory": "armor",
+      "weight": 13,
+      "weightUnit": "lb",
+      "requiresAttunement": false,
+      "sourceReference": "working/items/equipment/studded-leather-armor.json",
+      "srdReferences": [
+        {
+          "rulesetId": "dnd-5e",
+          "definitionId": "baseitem.studded-leather-armor",
+          "release": "srd-5.1",
+          "sourcePath": "data/rulesets/dnd-5e/native/items/structured-12.json",
+          "sourceType": "LA",
+          "weightPounds": 13,
+          "valueCopper": 4500
+        },
+        {
+          "rulesetId": "dnd-5-5e",
+          "definitionId": "baseitem.studded-leather-armor",
+          "release": "srd-5.2.1",
+          "sourcePath": "data/rulesets/dnd-5-5e/native/items/structured-12.json",
+          "sourceType": "LA",
+          "weightPounds": 13,
+          "valueCopper": 4500
+        }
+      ],
+      "status": "armor-variant-unresolved",
+      "armorVariantReconciliation": "reinforced Leather Armor variant; modification unresolved"
+    }
+  ]
+}

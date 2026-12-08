@@ -132,6 +132,28 @@ assert.equal(summary(qualification, "Damage"), null);
 assert.ok(scopedLink(qualification, first, "equipment.group.weapon.simple"));
 show(first, "equipment.group.weapon.all", "reference.native-equipment");
 
+const armorFixtures = JSON.parse(fs.readFileSync(new URL("./fixtures/ordinary-armor-reference.json", import.meta.url), "utf8"));
+for (const record of [...armorFixtures.equipment, ...armorFixtures.items])
+    records.set(identity(first, record.id), record);
+const chain = show(first, "equipment.armor.chain-mail", "reference.native-equipment");
+assert.equal(summary(chain, "Physical protection"), "+6");
+assert.equal(summary(chain, "Avoidance"), "-2");
+assert.equal(summary(chain, "Armor Check Penalty"), "-3");
+assert.equal(summary(chain, "Speed adjustment"), "-5 ft.");
+assert.equal(summary(chain, "Reference weight"), "40 lb.");
+assert.equal(summary(chain, "Donning"), "4 minutes");
+assert.ok(scopedLink(chain, first, "equipment.group.armor.medium"));
+const coat = show(first, "equipment.armor.armored-coat", "reference.native-equipment");
+assert.equal(summary(coat, "Donning"), "1 action");
+assert.equal(summary(coat, "Avoidance"), "+0");
+const ordinary = show(first, "baseitem.chain-mail", "reference.native-armor-item");
+assert.equal(summary(ordinary, "Reference weight"), "40 lb.");
+assert.ok(scopedLink(ordinary, first, "equipment.armor.chain-mail"));
+assert.equal(summary(ordinary, "Physical protection"), null);
+const variant = show(first, "baseitem.studded-leather-armor", "reference.native-armor-item");
+assert.equal(summary(variant, "Status"), "Unresolved armor variant");
+assert.equal(summary(variant, "Physical protection"), null);
+
 const human = show(modern, "species.human", "reference.imported-origin");
 assert.match(human.textContent, /Skillful/);
 assert.match(human.textContent, /Skill proficiencies/);

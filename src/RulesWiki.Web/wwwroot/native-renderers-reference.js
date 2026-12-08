@@ -202,10 +202,47 @@ function equipment(input) {
 }
 function nativeEquipment(input) {
     const r = payload(input);
-    return frame(input, { summary: [["Reference type", nameOf(input.rule.kind)],
-        ["Equipment category", format(r.equipmentCategory)]],
-        sections: [["Description", r.description], ["Qualification groups", r.groupIds]],
-        consumed: ["description", "groupIds"] });
+    const summary = [["Reference type", nameOf(input.rule.kind)], ["Equipment category", format(r.equipmentCategory)]];
+    const sections = [["Description", r.description], ["Qualification groups", r.groupIds],
+        ["Parent qualification groups", r.parentGroupIds]];
+    const consumed = ["description", "groupIds", "parentGroupIds"];
+    // Render authored statistics only; do not calculate AC profiles or
+    // infer ordinary stats for a modified item from its name or group.
+    const signed = value => Number.isInteger(value) ? String(sign(value)) : null;
+    const feet = value => Number.isInteger(value) ? signed(value) + " ft." : null;
+    const duration = value => object(value) && Number.isInteger(value.value) && value.value > 0 &&
+        ["minute", "action"].includes(value.unit)
+        ? value.value + " " + value.unit + (value.value === 1 ? "" : "s") : null;
+    if (r.equipmentCategory === "armor" && object(r.armorStatistics)) {
+        const a = r.armorStatistics;
+        summary.push(["Physical protection", signed(a.protectionContribution)],
+            ["Avoidance", signed(a.avoidanceContribution)], ["Armor Check Penalty", signed(a.armorCheckPenalty)],
+            ["Speed adjustment", feet(a.speedAdjustmentFeet)],
+            ["Reference weight", typeof a.referenceWeight === "number" && a.weightUnit === "lb" ? a.referenceWeight + " lb." : null],
+            ["Reference size", format(a.referenceCreatureSize)],
+            ["Donning", duration(a.donning)], ["Removal", duration(a.removal)]);
+        // Preserve unknown or future fields in the structured source panel.
+        sections.push(["Armor statistics (source)", a]);
+        consumed.push("armorStatistics");
+    } else if (r.equipmentCategory === "shield" && object(r.shieldStatistics)) {
+        const a = r.shieldStatistics;
+        summary.push(["Shield contribution", signed(a.acBonus)], ["Speed adjustment", feet(a.speedAdjustmentFeet)]);
+        sections.push(["Shield statistics (source)", a]);
+        consumed.push("shieldStatistics");
+    }
+    return frame(input, { summary, sections, consumed });
+}
+function nativeArmorItem(input) {
+    const r = payload(input);
+    return frame(input, { summary: [
+        ["Reference type", "Item"], ["Equipment category", "Armor"],
+        ["Status", r.status === "ordinary-armor-reference" ? "Ordinary armor reference" : "Unresolved armor variant"],
+        ["Reference weight", typeof r.weight === "number" && r.weightUnit === "lb" ? r.weight + " lb." : null],
+        ["Manufactured size", format(r.manufacturedCreatureSize)], ["Designed anatomy", format(r.designedAnatomy)]
+    ], sections: [["Equipment type and statistics", r.equipmentTypeId], ["Description", r.description],
+        ["Variant reconciliation", r.armorVariantReconciliation], ["Source-edition references", r.srdReferences]],
+        consumed: ["inventoryCategory", "status", "weight", "weightUnit", "manufacturedCreatureSize",
+            "designedAnatomy", "equipmentTypeId", "description", "armorVariantReconciliation", "srdReferences"] });
 }
 function importedOrigin(input) {
     const r = payload(input);
@@ -300,6 +337,9 @@ export function registerNativeRenderers(registry) {
         has(payload(i), ["type", "entries", "rarity", "requires", "inherits", "items", "abbreviation", "template", "baseItemId"]), equipment);
     add("native-equipment", i => first(i) && ["equipment-group", "equipment-type"].includes(i.rule.kind) &&
         has(payload(i), ["equipmentCategory", "groupIds"]), nativeEquipment);
+    add("native-armor-item", i => first(i) && ["item", "baseitem"].includes(i.rule.kind) &&
+        payload(i).inventoryCategory === "armor" &&
+        ["ordinary-armor-reference", "armor-variant-unresolved"].includes(payload(i).status), nativeArmorItem);
     add("imported-origin", i => imported(i) && IMPORTED_ORIGINS.has(i.rule.kind) &&
         has(payload(i), ["entries", "size", "raceName", "startingEquipment", "skillProficiencies"]), importedOrigin);
     add("native-origin", i => first(i) && NATIVE_ORIGINS.has(i.rule.kind) &&
