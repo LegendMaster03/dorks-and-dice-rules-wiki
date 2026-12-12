@@ -1,5 +1,5 @@
 {
-  "coreCommit": "0baa466b7fc8f55e5d675b886f76e95f9a4b551f",
+  "coreCommit": "f146f9df543c4f318fff8d722afb6bc69394cb78",
   "records": [
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/acolyte.json",
@@ -100,7 +100,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/charlatan.json",
-      "blobSha": "909eb051c2f643964a6ab5057ec85b3e935face9",
+      "blobSha": "58ebf659f96d958abe4bc8960d7dff603e443c1d",
       "record": {
         "id": "background.charlatan",
         "name": "Charlatan",
@@ -135,11 +135,11 @@
             }
           },
           {
-            "id": "charlatan-forgery",
-            "name": "Forgery Training",
+            "id": "charlatan-inscription",
+            "name": "Inscription Training",
             "grantType": "competency-training",
-            "competency": "competency.forgery",
-            "description": "Gain one rank in the native Forgery Competency, associated with a Forgery Kit. There is no separate native Forgery Skill, and this grant does not include a physical Forgery Kit.",
+            "competency": "competency.inscription",
+            "description": "Gain one rank in Inscription for producing and reproducing documents and handwriting. This does not grant ownership of Inscription Tools.",
             "competencyTraining": {
               "ranks": 1,
               "proficient": false
@@ -205,11 +205,11 @@
         },
         "reviewNotes": [
           "Independent native Background reconciled from 2014 Charlatan, not from the 2024 ability and Origin-feat model.",
-          "Fixed Deception and Sleight of Hand training, fixed Disguise Kit and Forgery Competency training, and no additional language.",
-          "Forgery is one native Competency rather than a separate Forgery Skill plus kit proficiency. Its associated equipment does not grant a second independent qualification; compare its training benefit against Disguise during the corpus balance review.",
+          "Fixed Deception and Sleight of Hand training, fixed Disguise Kit and Inscription Competency training, and no additional language.",
+          "Inscription replaces the former Forgery rank for document reproduction. Other counterfeit products use the appropriate manufacturing Competency; associated equipment does not grant a second independent qualification.",
           "Disguise Kit does not independently grant Disguise Skill. Tool training is different from possessing a physical kit.",
           "False Identity grants an already established alternate persona with supporting history, documents, arrangements and acquaintances; it does not generate limitless cover personas.",
-          "Document and handwriting imitation from a studied example remains a meaningful feature separate from generic Forgery training, but not guaranteed acceptance by an observer.",
+          "Document and handwriting imitation from a studied example remains a meaningful feature separate from generic Inscription training, but not guaranteed acceptance by an observer.",
           "People who recognize the persona are not automatically Criminal Contacts or Spy Intelligence Sources. A fabricated noble identity grants no genuine rank or authority.",
           "The ordinary starting inventory includes a physical Disguise Kit and one mutually exclusive con-prop package, but no physical Forgery Kit. The fictional signet and rigged game props do not grant privileged standing or gaming proficiency.",
           "The established cover's supporting documents remain available in fiction without creating unlimited salable inventory. Later item identity and inventory materialization remain deferred.",
@@ -220,7 +220,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/criminal.json",
-      "blobSha": "d56c959f2633073cc311290f4521cc00e2034e45",
+      "blobSha": "424df3ac9651ed6b2c000b614d4b4fba66bf46a1",
       "record": {
         "id": "background.criminal",
         "name": "Criminal",
@@ -310,14 +310,14 @@
         "reviewNotes": [
           "Native reconciliation follows the 2014 5e Criminal Background, rather than the 2024 definition preserved separately in working/backgrounds/criminal.json.",
           "The 2014 two-skill baseline is Deception and Stealth, not the 2024 Sleight of Hand and Stealth pairing.",
-          "One gaming-set type is a selectable equipment proficiency; it does not grant a ranked Competency. The native equipment evaluator uses the approved equipmentProficiencyGrants choice, subject to authorized character selection.",
+          "One gaming-set type is a selectable equipment proficiency; it does not grant a ranked Competency. The native equipment evaluator uses the approved equipmentTrainingGrants choice, subject to authorized character selection.",
           "No language grant is included. A character's Upbringing normally supplies formative languages, while later learned languages require another justification.",
           "Criminal Contact is a relationship-based social feature, not unrestricted underworld privilege.",
           "Specialties and suggested characteristics are optional narrative guidance without additional mechanical grants. Spy is a separately selectable native Background, not a Criminal variant.",
           "The 2014 starting equipment is descriptive pending native item identity matching and ordinary inventory materialization; no separate equipment bag is created.",
           "The 2024 Alert Origin feat and fixed ability adjustments are not automatically granted."
         ],
-        "equipmentProficiencyGrants": {
+        "equipmentTrainingGrants": {
           "fixed": [
             {
               "id": "criminal-thieves-tools",
@@ -339,7 +339,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/entertainer.json",
-      "blobSha": "87cfe7a59593704241b398f8383015ae90615a96",
+      "blobSha": "d1f54559c5725125a38d7a546bfa5d2a207082a9",
       "record": {
         "id": "background.entertainer",
         "name": "Entertainer",
@@ -404,7 +404,7 @@
                     "equipmentTypeChoiceId": "entertainer-musical-instrument"
                   }
                 ],
-                "equipmentProficiencyGrants": {
+                "equipmentTrainingGrants": {
                   "choices": [
                     {
                       "id": "entertainer-musical-instrument",
@@ -502,7 +502,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/explorer.json",
-      "blobSha": "7d301c66679a2ec2e741750b75613f272e7d3d92",
+      "blobSha": "0a62029432a3174d390ab4cf57bcd784ca760a7f",
       "record": {
         "id": "background.explorer",
         "name": "Explorer",
@@ -522,9 +522,10 @@
             "id": "explorer-expedition-skill",
             "name": "Expedition Skill",
             "grantType": "skill-training",
-            "description": "Choose one Skill from Survival, Investigation, History, Nature, or Athletics, based on the environments and kinds of expeditions you undertook.",
+            "description": "Choose one Skill from Survival, Tracking, Investigation, History, Nature, or Athletics, based on the environments and kinds of expeditions you undertook.",
             "chooseOne": [
               "skill.survival",
+              "skill.tracking",
               "skill.investigation",
               "skill.history",
               "skill.nature",
@@ -534,18 +535,46 @@
           },
           {
             "id": "explorer-field-competency",
-            "name": "Field Competency",
-            "grantType": "competency-training",
-            "description": "Choose Navigation (Navigator's Tools) or Cartography (Cartographer's Tools). The selected Competency gains one rank, without an automatic proficiency grant. This is one training choice; selecting either does not grant the other or training in operating vehicles.",
-            "chooseOne": [
-              "competency.navigation",
-              "competency.cartography"
-            ],
+            "name": "Field Training",
+            "grantType": "benefit-choice",
+            "description": "Choose proficiency with Navigator's Tools or one rank in Inscription. Neither grants equipment ownership or vehicle operation.",
             "choiceCount": 1,
-            "competencyTraining": {
-              "ranks": 1,
-              "proficient": false
-            }
+            "options": [
+              {
+                "id": "navigator-tools",
+                "name": "Navigator's Tools Proficiency",
+                "benefits": [
+                  {
+                    "grantType": "qualification-training",
+                    "qualificationCategory": "tool",
+                    "equipmentTypeId": "equipment.tool.navigators-tools",
+                    "description": "Gain proficiency with Navigator's Tools; this does not grant vehicle operation or ownership of the tools."
+                  }
+                ],
+                "equipmentTrainingGrants": {
+                  "fixed": [
+                    {
+                      "id": "explorer-navigator-tools",
+                      "targetId": "equipment.tool.navigators-tools"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "inscription",
+                "name": "Inscription Training",
+                "benefits": [
+                  {
+                    "grantType": "competency-training",
+                    "competency": "competency.inscription",
+                    "competencyTraining": {
+                      "ranks": 1,
+                      "proficient": false
+                    }
+                  }
+                ]
+              }
+            ]
           },
           {
             "id": "explorer-expedition-survey",
@@ -595,19 +624,19 @@
         "reviewNotes": [
           "Explorer is a standalone Background inspired by the professional and geographical portions of the 2014 Outlander source; Wilderness-Raised is a separate selected-native Upbringing.",
           "Fixed Perception and a single Skill choice from Survival, Investigation, History, Nature, and Athletics. Composite training does not automatically train independently ranked children.",
-          "One Competency choice is Navigation or Cartography. It does not automatically grant water/land vehicle qualification or both tool proficiencies.",
           "No additional Background language is granted.",
           "Expedition Survey gives one reliable evidence-supported and actionable navigational conclusion during meaningful surveying, plus recall of major landmarks and junctions on personally surveyed routes. It is not perfect cartographic memory, hidden map revelation, or an automatic bypass of uncertain routefinding checks.",
           "The existing Rules Core travel/environment contract defines navigation checks and the Hex Crawl consumer owns expedition map, route and lost state. This Background does not create a competing travel subsystem, new check bonus, speed multiplier, or automated survey action.",
           "Starting equipment is ordinary inventory; item identity and materialization remain deferred. No 2014 Outlander staff, trap, or animal trophy is automatically inherited.",
           "No Wilderness Provisioning, additional language, fixed ability score increase, Origin feat, universal safe travel, or class feature is added.",
-          "Differences between the expedition feature and ordinary skill use, cross-package duplicates, and comparative utility require the later general balance audit and playtesting."
+          "Differences between the expedition feature and ordinary skill use, cross-package duplicates, and comparative utility require the later general balance audit and playtesting.",
+          "Field training is one choice: Navigator's Tools proficiency or Inscription +1 rank."
         ]
       }
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/folk-hero.json",
-      "blobSha": "f56b41bc174e4283605a6f894a83bf448c4542d5",
+      "blobSha": "18e114d4f53f7fa933c246987753752ea2e966f6",
       "record": {
         "id": "background.folk-hero",
         "name": "Folk Hero",
@@ -620,10 +649,11 @@
             "id": "folk-hero-deed-skills",
             "name": "Defining Deed Skills",
             "grantType": "skill-training",
-            "description": "Choose two distinct Skills reflecting your experiences and the actions through which you earned community recognition: Animal Handling, Survival, Athletics, Medicine, Persuasion, Insight, Intimidation, or Investigation. Training in composite Athletics does not independently train its Climb, Jump, or Swim components.",
+            "description": "Choose two distinct Skills reflecting your experiences and the actions through which you earned community recognition: Animal Handling, Survival, Tracking, Athletics, Medicine, Persuasion, Insight, Intimidation, or Investigation. Training in composite Athletics does not independently train its Climb, Jump, or Swim components.",
             "chooseFrom": [
               "skill.animal-handling",
               "skill.survival",
+              "skill.tracking",
               "skill.athletics",
               "skill.medicine",
               "skill.persuasion",
@@ -692,7 +722,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/gladiator.json",
-      "blobSha": "2631e3c60647f0fce9b61a8d30182d67f73174ba",
+      "blobSha": "e04818dc50380400dfe8ac12bc23e92d897f3367",
       "record": {
         "id": "background.gladiator",
         "name": "Gladiator",
@@ -794,7 +824,7 @@
           "Approved selection scope: any one existing mundane base weapon type appropriate to the character's arena discipline. The equipment catalog enumerates base types and the DM judges arena suitability; software needs only enforce the specific selected weapon proficiency and matching ordinary starting item. This is neither a whole-family proficiency nor Weapon Mastery.",
           "The `gladiator-arena-weapon` benefit and first ordinary starting item both reference the executable choice `arena-weapon` through `equipmentTypeChoiceId`. Item requirements are authored constraints, not a claim that the current common equipment resolver validates mundane cost, arena context or inventory instances."
         ],
-        "equipmentProficiencyGrants": {
+        "equipmentTrainingGrants": {
           "choices": [
             {
               "id": "arena-weapon",
@@ -811,7 +841,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/guild-artisan.json",
-      "blobSha": "48866abd5712f1bfdca152ced8ce817cbd68f5f5",
+      "blobSha": "ab1e33a76f61f84d0c44c15aa7d0b6be6e05fe83",
       "record": {
         "id": "background.guild-artisan",
         "name": "Guild Artisan",
@@ -846,11 +876,10 @@
               "competency.smithing",
               "competency.leatherworking",
               "competency.cooking",
-              "competency.carpentry",
+              "competency.woodworking",
               "competency.weaving",
               "competency.pottery",
-              "competency.calligraphy",
-              "competency.cartography",
+              "competency.inscription",
               "competency.brewing",
               "competency.alchemy"
             ],
