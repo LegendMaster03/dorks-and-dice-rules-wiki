@@ -1,9 +1,9 @@
 {
-  "coreCommit": "0baa466b7fc8f55e5d675b886f76e95f9a4b551f",
+  "coreCommit": "f146f9df543c4f318fff8d722afb6bc69394cb78",
   "records": [
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/guild-merchant.json",
-      "blobSha": "0a7630cb50371ff5f03731132c95c567f36fe01a",
+      "blobSha": "5f7997dcd1051d29b89aa63861abf1cd194c997a",
       "record": {
         "id": "background.guild-merchant",
         "name": "Guild Merchant",
@@ -22,12 +22,11 @@
           {
             "id": "guild-merchant-commercial-skill",
             "name": "Commercial Skill Training",
-            "description": "Choose one Skill from Insight, Appraise, or Gather Information reflecting your experience assessing trading partners, valuing goods, or finding commercial opportunities.",
+            "description": "Choose one Skill from Insight or Appraise reflecting your experience assessing trading partners or valuing goods.",
             "grantType": "skill-training",
             "chooseOne": [
               "skill.insight",
-              "skill.appraise",
-              "skill.gather-information"
+              "skill.appraise"
             ],
             "choiceCount": 1
           },
@@ -40,25 +39,30 @@
           },
           {
             "id": "guild-merchant-professional-choice",
-            "name": "Navigation or Additional Trade Language",
-            "description": "Choose one: gain one rank in Navigation (Navigator's Tools), or learn one additional language used in commercial dealings. The baseline Trade Language benefit above applies in either case; do not gain both alternatives.",
+            "name": "Navigator's Tools or Additional Trade Language",
+            "description": "Choose proficiency with Navigator's Tools or one additional language used in commercial dealings; the baseline Trade Language applies in either case.",
             "grantType": "benefit-choice",
             "choiceCount": 1,
             "options": [
               {
-                "id": "navigation",
-                "name": "Navigation Training",
+                "id": "navigator-tools",
+                "name": "Navigator's Tools Proficiency",
                 "benefits": [
                   {
-                    "grantType": "competency-training",
-                    "competency": "competency.navigation",
-                    "description": "Gain one rank in the native Navigation Competency, associated with Navigator's Tools. This does not confer vehicle-operation proficiency, an additional equipment qualification, or ownership of the tools.",
-                    "competencyTraining": {
-                      "ranks": 1,
-                      "proficient": false
-                    }
+                    "grantType": "qualification-training",
+                    "qualificationCategory": "tool",
+                    "equipmentTypeId": "equipment.tool.navigators-tools",
+                    "description": "Gain proficiency with Navigator's Tools; this does not grant vehicle operation or ownership of the tools."
                   }
-                ]
+                ],
+                "equipmentTrainingGrants": {
+                  "fixed": [
+                    {
+                      "id": "guild-merchant-navigator-tools",
+                      "targetId": "equipment.tool.navigators-tools"
+                    }
+                  ]
+                }
               },
               {
                 "id": "additional-trade-language",
@@ -120,23 +124,22 @@
         },
         "reviewNotes": [
           "Guild Merchant is a standalone native Background and is not a variant or descendant of Guild Artisan. The two may share the functional Guild Membership feature without inheriting other grants.",
-          "Fixed Persuasion plus one Skill choice from Insight, Appraise, or Gather Information; Appraise and Gather Information exist in the native catalog but their skill-action metadata needs general review.",
+          "Fixed Persuasion plus one Skill choice from Insight or Appraise. Gather Information was retired by the general Skill audit; the existing grant count is unchanged.",
           "Retains one trade-associated baseline language, with Common valid where appropriate.",
-          "One mutually exclusive mixed-result choice gives competency.navigation (Navigator's Tools) or one additional language used in commerce. The first baseline language is granted in either case; choose only one alternative.",
           "The benefit-choice/options/benefits structure records approved choice semantics for future common grant execution. It does not claim the current consumer already projects mixed-result choices.",
-          "Navigation does not grant Land Vehicles qualification. Owning a mule and cart does not imply proficiency operating every vehicle.",
           "The shared Guild Membership feature remains a conditional commercial relationship and retains the original 5 gp monthly dues. No recurring billing or dedicated guild-management subsystem is introduced.",
           "The source-derived mule and cart are an approved starting-equipment baseline for corpus balance comparison against Guild Artisan's trade tools. No inventory or caravan profit subsystem is created.",
           "Starting items enter ordinary inventory once item identities and grant projection are implemented; the mule is an owned animal, not an extra combat companion or follower entitlement.",
           "An unrelated non-guild Merchant Background is not selected by this record. Guild Membership requires an appropriate professional association in the setting.",
           "No fixed ability score changes, Origin feat, inherited guild rights, craft-producing Competency, or automatic merchant discounts are granted.",
-          "Duplicate Skills, navigation grants, and languages across Background and Upbringing require later general duplicate-grant review."
+          "Duplicate Skills, navigation grants, and languages across Background and Upbringing require later general duplicate-grant review.",
+          "Choose Navigator's Tools proficiency or one additional trade language, not both."
         ]
       }
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/hermit.json",
-      "blobSha": "bbef82f05fd0b566a490f2d46f8ccd73037a0752",
+      "blobSha": "70c43b83d7358ccb754f997689d9b70e05f2259e",
       "record": {
         "id": "background.hermit",
         "name": "Hermit",
@@ -149,12 +152,13 @@
             "id": "hermit-seclusion-skills",
             "name": "Seclusion Skills",
             "grantType": "skill-training",
-            "description": "Choose two distinct Skills from Medicine, Religion, Nature, Survival, Arcana, History, Investigation, or Insight to reflect what you learned or practiced during seclusion. Medicine and Religion remain a possible combination, but neither is required.",
+            "description": "Choose two distinct Skills from Medicine, Religion, Nature, Survival, Tracking, Arcana, History, Investigation, or Insight to reflect what you learned or practiced during seclusion. Medicine and Religion remain a possible combination, but neither is required.",
             "chooseFrom": [
               "skill.medicine",
               "skill.religion",
               "skill.nature",
               "skill.survival",
+              "skill.tracking",
               "skill.arcana",
               "skill.history",
               "skill.investigation",
@@ -227,7 +231,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/knight.json",
-      "blobSha": "b4a458cff157c345e9e21c49b4e5867362281028",
+      "blobSha": "17501305ed5b856c15b2e78011aaf532e2173cb1",
       "record": {
         "id": "background.knight",
         "name": "Knight",
@@ -336,7 +340,7 @@
           "Narrative guidance is optional; combinations with any Upbringing, including Aristocratic, are allowed. Duplicate-grant handling remains deferred to the general corpus review.",
           "This record uses original Dorks & Dice prose and derives the generic Retainers game mechanic from the non-SRD 2014 Knight material; it does not reproduce PHB narrative expression."
         ],
-        "equipmentProficiencyGrants": {
+        "equipmentTrainingGrants": {
           "choices": [
             {
               "id": "knight-leisure-training",
@@ -353,7 +357,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/noble.json",
-      "blobSha": "cf760ce98fff186cdfe9543954189922dee93997",
+      "blobSha": "ce09292f0e22a5495533bb992a422a7e1b9eff4b",
       "record": {
         "id": "background.noble",
         "name": "Noble",
@@ -448,7 +452,7 @@
           "The gaming-set choice is represented as one selected native equipment proficiency, not a ranked Competency; authorized choice execution remains Character-owned.",
           "Overlapping grants from Aristocratic Upbringing or other sources await general duplicate-grant semantics rather than automatic proficiency stacking."
         ],
-        "equipmentProficiencyGrants": {
+        "equipmentTrainingGrants": {
           "choices": [
             {
               "id": "noble-gaming-set",
@@ -561,7 +565,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/sailor.json",
-      "blobSha": "1882d56b86e5fa03f7d561b8a7ff5326155af78f",
+      "blobSha": "cc1e7add71cd79daf33694590cf4906b350f8642",
       "record": {
         "id": "background.sailor",
         "name": "Sailor",
@@ -586,14 +590,11 @@
           },
           {
             "id": "sailor-navigation",
-            "name": "Navigation Training",
-            "grantType": "competency-training",
-            "competency": "competency.navigation",
-            "description": "Gain one rank in the native Navigation Competency, associated with Navigator's Tools. This is distinct from training to operate water vehicles and does not grant Cartography, a second equipment qualification, or ownership of the tools.",
-            "competencyTraining": {
-              "ranks": 1,
-              "proficient": false
-            }
+            "name": "Navigator's Tools Proficiency",
+            "grantType": "qualification-training",
+            "qualificationCategory": "tool",
+            "equipmentTypeId": "equipment.tool.navigators-tools",
+            "description": "Gain proficiency with Navigator's Tools, distinct from water vehicle operation or ownership of tools."
           },
           {
             "id": "sailor-water-vehicles",
@@ -664,8 +665,6 @@
           ]
         },
         "reviewNotes": [
-          "This standalone Background adopts the 2014 5e Sailor source's Athletics, Perception, Navigator's Tools, Water Vehicles, Ship's Passage, and ordinary starting equipment without making a 2024 Sailor substitution.",
-          "The native Navigation Competency (competency.navigation) represents Navigator's Tools training. It does not imply a water-vehicle qualification, which is granted separately.",
           "Water Vehicles is authored as a qualification-training vehicle category with vehicleType water, mirroring the independently approved Soldier Land Vehicles category. Do not invent a nonexistent water-vehicle Competency ID.",
           "No additional language is granted. This is intentional, consistent with the source and with Upbringing's separate formative role.",
           "Ship's Passage can benefit the Sailor and traveling companions without ordinary fare; it is subject to actual available ships, routes, sailing times, and reasonable shared shipboard labor. No guaranteed voyage, instant travel, ship ownership, crew command, or free cargo service is created.",
@@ -673,13 +672,22 @@
           "A belaying pin can be treated as a club and the 50-foot silk rope and other possessions enter ordinary inventory. Item identity resolution and materialization await general integration.",
           "Pirate is reserved as a distinct possible future Background with independently reviewed Bad Reputation mechanics; Sailor does not inherit Pirate and has no Pirate variant record.",
           "No fixed ability score increases, Origin feat, automatic language, spellcasting, or inherited Species feature.",
-          "Native grant execution of vehicle categories, equipment identity, and duplicate training remain part of later integration and corpus-wide review."
-        ]
+          "Native grant execution of vehicle categories, equipment identity, and duplicate training remain part of later integration and corpus-wide review.",
+          "Navigator's Tools proficiency replaces the retired Navigation rank grant; Water Vehicles remains separate."
+        ],
+        "equipmentTrainingGrants": {
+          "fixed": [
+            {
+              "id": "sailor-navigation",
+              "targetId": "equipment.tool.navigators-tools"
+            }
+          ]
+        }
       }
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/soldier.json",
-      "blobSha": "ba9f3b419ab32d16348dcd3dd89348c6773eb138",
+      "blobSha": "fca032779dd557f3214c8b3d53e7416af193f94d",
       "record": {
         "id": "background.soldier",
         "name": "Soldier",
@@ -795,7 +803,7 @@
           "The 2024 Savage Attacker Origin feat and fixed ability adjustments are not automatically granted.",
           "Giant Foundling Upbringing and Soldier both grant Intimidation. Preserve the overlap for the corpus-wide duplicate-grant reconciliation rather than granting extra training or changing the approved skill list."
         ],
-        "equipmentProficiencyGrants": {
+        "equipmentTrainingGrants": {
           "choices": [
             {
               "id": "soldier-gaming-set",
@@ -811,7 +819,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/backgrounds/spy.json",
-      "blobSha": "5d8de9b6fd98f078ad111ee4be24410855822814",
+      "blobSha": "a8d91567a26a6ade66660df422bd1897ce8d8765",
       "record": {
         "id": "background.spy",
         "name": "Spy",
@@ -839,7 +847,7 @@
           {
             "id": "spy-tradecraft-competency",
             "name": "Tradecraft Training Choice",
-            "description": "Choose one training choice reflecting your intelligence work: Disguise, Forgery, or Calligraphy Competency training, or the separate Thieves' Tools equipment qualification. This grant does not include ownership of the relevant equipment.",
+            "description": "Choose one training choice reflecting your intelligence work: Disguise or Inscription Competency training, or Thieves' Tools proficiency. Equipment ownership is not granted.",
             "grantType": "benefit-choice",
             "choiceCount": 1,
             "options": [
@@ -858,20 +866,6 @@
                 ]
               },
               {
-                "id": "forgery",
-                "name": "Forgery Training",
-                "benefits": [
-                  {
-                    "grantType": "competency-training",
-                    "competency": "competency.forgery",
-                    "competencyTraining": {
-                      "ranks": 1,
-                      "proficient": false
-                    }
-                  }
-                ]
-              },
-              {
                 "id": "thieves-tools",
                 "name": "Thieves' Tools Proficiency",
                 "benefits": [
@@ -881,7 +875,7 @@
                     "equipmentTypeId": "equipment.tool.thieves-tools"
                   }
                 ],
-                "equipmentProficiencyGrants": {
+                "equipmentTrainingGrants": {
                   "fixed": [
                     {
                       "id": "spy-tradecraft-thieves-tools",
@@ -891,12 +885,12 @@
                 }
               },
               {
-                "id": "calligraphy",
-                "name": "Calligraphy Training",
+                "id": "inscription",
+                "name": "Inscription Training",
                 "benefits": [
                   {
                     "grantType": "competency-training",
-                    "competency": "competency.calligraphy",
+                    "competency": "competency.inscription",
                     "competencyTraining": {
                       "ranks": 1,
                       "proficient": false
@@ -961,13 +955,13 @@
         "reviewNotes": [
           "Spy is an independent native Background, not a variant or inheriting subtype of Criminal.",
           "Two distinct Skills are chosen from Deception, Stealth, Investigation, Insight, Perception, and Persuasion. The general native choice executor must eventually honor choiceCount 2 for this grant.",
-          "Choose exactly one tradecraft outcome: native Disguise, Forgery, or Calligraphy Competency training, or Thieves' Tools equipment proficiency. The Thieves' Tools grant is authored only under its selected option; origin choice authorization is needed before emitting that option as an executable source. Calligraphy does not automatically grant codebreaking.",
+          "Choose exactly one tradecraft outcome: native Disguise or Inscription Competency training, or Thieves' Tools equipment proficiency. The Thieves' Tools grant is authored only under its selected option; origin choice authorization is needed before emitting that option as an executable source. Inscription does not automatically grant codebreaking.",
           "Learn one language relevant to prior intelligence activity. It need not be foreign or secret and may be Common where justified.",
           "Intelligence Sources is a bounded information-contact feature. It does not provide Criminal Contact's guaranteed channel into an underworld network, nor Sage's Researcher knowledge-source identification.",
           "No automatic false identity or Charlatan feature, free disguises, cryptographic bypass, guaranteed infiltration, criminal allegiance, Origin feat, ability score increases, or class capabilities.",
           "Starting equipment is ordinary inventory, with item identity and materialization deferred to later implementation.",
           "Native consumer execution of multi-skill and competency choices, and general duplication and benefit balance review, are deferred.",
-          "The chosen Disguise, Forgery, or Calligraphy Competency grants one rank and no automatic proficiency. The Thieves' Tools alternative grants only its separate binary equipment qualification."
+          "The chosen Disguise or Inscription Competency grants one rank and no automatic proficiency. The Thieves' Tools alternative grants only its separate binary equipment qualification."
         ]
       }
     }
