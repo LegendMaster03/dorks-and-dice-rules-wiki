@@ -52,6 +52,19 @@ jobs:
           assert json.loads(checked_in.read_text()) == captures, "Captured envelopes differ from checked-in fixtures"
           print("All 16 actual pinned Core envelopes match the committed fixture pack")
           PY
+      - name: Verify exact authored Life Experience fixtures
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          for path in sorted(pathlib.Path("tools/fixtures/life-experiences").glob("*.json")):
+              pack = json.loads(path.read_text())
+              if "records" not in pack: continue
+              assert pack["coreCommit"] == "f146f9df543c4f318fff8d722afb6bc69394cb78"
+              for entry in pack["records"]:
+                  source = pathlib.Path("rules-core") / entry["path"]
+                  assert entry["record"] == json.loads(source.read_text()), entry["path"]
+                  assert entry["blobSha"] == subprocess.check_output(["git", "-C", "rules-core", "rev-parse", "HEAD:" + entry["path"]], text=True).strip()
+          PY
       - run: npm ci
       - name: Exercise each affected consumer adapter against the pinned capture
         run: |
