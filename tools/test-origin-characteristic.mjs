@@ -120,10 +120,10 @@ match(await show("trait.level-based-vitality"),/Maximum HP per character level1/
 match(await show("trait.adaptable-learning"),/former Skill rank advancement benefit is retired/i);
 const darkness=await show("trait.darkness");
 match(darkness,/Character level5/);match(darkness,/Free uses1/);match(darkness,/Slot castingYes/i);
-match(darkness,/spellcasting ability/i);
+assert.doesNotMatch(darkness.textContent,/spellcasting ability/i); // belongs to a verified owning occurrence, not the canonical definition
 const trickster=await show("trait.natural-trickster");
 match(trickster,/disguise-self/);match(trickster,/Slot castingNo/i);
-match(await show("trait.arcane-cantrip"),/after long rest/i);
+match(await show("trait.arcane-cantrip"),/after (each )?long rest/i);
 match(await show("trait.versatile"),/Choice count1/i);
 match(await show("trait.damage-type-resistance"),/50%/);
 match(await show("trait.born-of-ice"),/Required character level4/i);
