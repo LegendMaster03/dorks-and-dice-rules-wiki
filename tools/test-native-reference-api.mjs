@@ -155,7 +155,7 @@ try {
     const culture = await pinnedReader.originSource('upbringing.elf.wood');
     assert.equal(culture.lineage[0].id, 'upbringing.elf.general');
     assert.equal(culture.lineage[0].definition.selectable, false);
-    assert.equal(culture.lineage[1].definition.equipmentProficiencyGrants.fixed[0].targetId, 'equipment.weapon.shortbow');
+    assert.equal(culture.lineage[1].definition.equipmentTrainingGrants.fixed[0].targetId, 'equipment.weapon.shortbow');
     const gene = await pinnedReader.originTraitSources('trait.low-light-vision');
     assert.equal(gene.sources.length, 5);
     assert.ok(gene.sources.every(x => x.relation === 'biological-occurrence'));

@@ -99,7 +99,7 @@ function explicitReferences(record, rulesetId) {
         if (typeof value.rulesetId === "string" && value.rulesetId !== rulesetId) return;
         for (const [key, entry] of Object.entries(value)) {
             if (["source", "sourcePackage", "officialTextLayout", "markdown"].includes(key)) continue;
-            if (referenceFields.has(key)) add(entry);
+            if (referenceFields.has(key) && !(rulesetId === FIRST && ["traitId","requiresTraitDefinitionId"].includes(key))) add(entry);
             if (typeof entry === "object" && entry !== null) walk(entry);
         }
     };

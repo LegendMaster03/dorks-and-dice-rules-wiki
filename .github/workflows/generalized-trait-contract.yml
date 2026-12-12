@@ -48,11 +48,20 @@ jobs:
           captures = {p.name: json.loads(p.read_text()) for p in sorted(root.glob("*.json"))}
           assert len(captures) == 16
           assert len({v["fingerprint"] for v in captures.values()}) == 1
-          # Reproducible text handoff of non-character, authored catalog reference data.
-          packed = json.dumps(captures, ensure_ascii=True, separators=(",",":"))
-          for offset in range(0, len(packed), 4096):
-              print("CAPTURE_CHUNK", offset, json.dumps(packed[offset:offset+4096]))
+          checked_in = pathlib.Path("tools/fixtures/origin-reference/contract-f146f9d.json")
+          assert json.loads(checked_in.read_text()) == captures, "Captured envelopes differ from checked-in fixtures"
+          print("All 16 actual pinned Core envelopes match the committed fixture pack")
           PY
+      - run: npm ci
+      - name: Exercise each affected consumer adapter against the pinned capture
+        run: |
+          failed=0
+          for test in test-native-reference-api test-native-browser-pagination test-native-reference-entities test-origins-navigation test-origins-navigation-mounted test-origin-biological-reader test-origin-characteristic test-construct-reference test-life-experiences-reader; do
+            echo "::group::$test"
+            node "tools/$test.mjs" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         with:
           name: pinned-core-origin-reference-fixtures

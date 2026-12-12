@@ -136,7 +136,7 @@ const human = show(modern, "species.human", "reference.imported-origin");
 assert.match(human.textContent, /Skillful/);
 assert.match(human.textContent, /Skill proficiencies/);
 const humanNative = show(first, "species.human", "reference.native-origin");
-assert.ok(scopedLink(humanNative, first, "trait.skillful"));
+assert.ok(!scopedLink(humanNative, first, "trait.skillful"));
 assert.equal(summary(humanNative, "Walking speed"), "30 ft.");
 assert.doesNotMatch(humanNative.textContent, /Origin typeRace/);
 show(old, "race.dragonborn", "reference.imported-origin");
