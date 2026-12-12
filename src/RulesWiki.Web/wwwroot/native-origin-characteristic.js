@@ -203,7 +203,7 @@ function sourceList(root,input,projection) {
     }
     section(root,"Source relationships",body);
 }
-export async function renderOriginCharacteristic(input,{occurrence = null} = {}) {
+export async function renderOriginCharacteristic(input,{occurrence = input.originOccurrence ?? null} = {}) {
     if (!supportsOriginCharacteristic(input)) throw Error("Unsupported characteristic record.");
     const r = input.record, reader = scopedReader(input);
     if (!reader || !occurrence) throw Error("Characteristic usage reference unavailable.");

@@ -11,10 +11,7 @@ import { ORIGIN_GROUPS, CONSTRUCT_SECTIONS, originRoute, originWorkspaceForRule,
 const dom = new JSDOM('<main id="root"></main>', { url: "https://site.test/tools/rules-wiki/", pretendToBeVisual: true });
 for (const name of ["window", "document", "Node", "Element", "HTMLElement", "Event", "KeyboardEvent", "NodeFilter"]) globalThis[name] = dom.window[name];
 const root = document.getElementById("root");
-const fixture = new URL("./fixtures/origin-reference/", import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", fixture), "utf8"));
-const captures = Object.assign({}, ...["responses.json.gz", "hierarchies.json.gz", "construct-characteristic-hierarchies.json.gz"].map(name =>
-    JSON.parse(gunzipSync(readFileSync(new URL(name, fixture))).toString("utf8"))));
+import {manifest,captures} from "./origin-reference-fixtures.mjs";
 const context = createRulesContext({ rulesetId: manifest.rulesetId, fingerprint: manifest.fingerprint });
 const descriptor = { id: context.rulesetId, fingerprint: context.fingerprint, capabilities: { read: true, originReferenceContractVersion: 1 } };
 let calls = [];

@@ -8,14 +8,7 @@ import { createRulesetReader } from "../src/RulesWiki.Web/wwwroot/native-present
 import { supportsBiologicalReader, createBiologicalHierarchy, createBiologicalReader,
     biologicalDetailModel, renderBiologicalIndex, renderBiologicalDetail } from "../src/RulesWiki.Web/wwwroot/origin-biological-reader.js";
 
-const base = new URL("./fixtures/origin-reference/", import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", base), "utf8"));
-const captured = {};
-for (const [name, digest] of [["responses.json.gz", "responsePackSha256"], ["hierarchies.json.gz", "hierarchyPackSha256"]]) {
-    const bytes = readFileSync(new URL(name, base));
-    assert.equal(createHash("sha256").update(bytes).digest("hex"), manifest[digest]);
-    Object.assign(captured, JSON.parse(gunzipSync(bytes).toString("utf8")));
-}
+import {manifest,captures as captured} from "./origin-reference-fixtures.mjs";
 const context = createRulesContext({ rulesetId: manifest.rulesetId, fingerprint: manifest.fingerprint });
 const descriptor = { id: context.rulesetId, fingerprint: context.fingerprint, capabilities: { read: true, originReferenceContractVersion: 1 } };
 const calls = [];

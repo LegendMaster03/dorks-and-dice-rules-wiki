@@ -150,7 +150,7 @@ assert.ok(scopedLink(nativeAcolyte, first, "skill.insight"));
 const drow = show(first, "ancestry.elf.drow", "reference.native-origin");
 assert.ok(scopedLink(drow, first, "species.elf"));
 assert.ok(scopedLink(drow, first, "upbringing.elf.drow"));
-show(first, "trait.skillful", "reference.native-origin");
+// Generic trait definitions no longer have a standalone first-party renderer.
 show(first, "upbringing.aristocratic", "reference.native-origin");
 show(first, "construct-design.reinforced-frame", "reference.native-origin");
 const originRules = show(first, "rule.species-subspecies-upbringing", "reference.origin-rule");
