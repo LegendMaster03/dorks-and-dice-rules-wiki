@@ -266,3 +266,34 @@ assert.match(registry.render(unknownInput).textContent, /Kept/);
 const mismatched = makeInput(old, { ...sparse, kind: "skill" }, true, "spell").input;
 assert.equal(registry.select(mismatched).id, "generic");
 console.log("Native entity renderer checks passed (" + count + " actual fixture presentations; synthetic edge cases separate).");
+
+const equipmentFixture = JSON.parse(fs.readFileSync(new URL("./fixtures/generalized-equipment-usage.json",import.meta.url),"utf8"));
+assert.equal(equipmentFixture.coreCommit,"f146f9df543c4f318fff8d722afb6bc69394cb78");
+const equipmentRecords = new Map(equipmentFixture.sourceFiles.flatMap(f=>f.records).map(r=>[r.id,r]));
+const equipmentContext = createRulesContext({rulesetId:first,fingerprint:"synthetic-equipment-transport"});
+const equipmentEnvelope = record=>({ ...equipmentContext, rule:{id:record.id,name:record.name,kind:record.kind,definition:record}});
+const equipmentReader = createRulesetReader({getNativeRule:async(r,id)=>{
+    assert.equal(r,first); assert.ok(equipmentRecords.has(id));
+    return equipmentEnvelope(equipmentRecords.get(id));
+}},equipmentContext);
+for(const ownerId of ["equipment.weapon.handaxe","equipment.group.weapon.family.crossbow"]){
+    const owner=equipmentRecords.get(ownerId);
+    const view=registry.render(createPresentationInput(equipmentContext,equipmentEnvelope(owner),equipmentReader));
+    for(const [index,grant] of owner.traitGrants.entries()){
+        const url="/rulesets/"+first+"/rules/"+grant.traitId+"?"+new URLSearchParams({equipmentSource:ownerId,equipmentGrant:String(index)});
+        assert.ok([...view.querySelectorAll("a")].some(a=>a.getAttribute("href")===url),url);
+        const trait=equipmentRecords.get(grant.traitId);
+        const envelope=equipmentEnvelope(trait);
+        // Synthetic presentation sidecar tests selection/transport, not template evaluation.
+        if(trait.id==="trait.equipment.hamstring") envelope.descriptionPresentation={
+            validTemplate:true,isResolved:true,unresolvedPaths:[],text:"Core-populated Hamstring description."};
+        const input=createPresentationInput(equipmentContext,envelope,equipmentReader,{equipmentUsage:{sourceId:ownerId,index}});
+        const result=await registry.render(input);
+        assert.match(result.textContent,trait.traitCategory==="equipment-mastery"?/Equipment Mastery/:/Equipment property/);
+        assert.ok(scopedLink(result,first,ownerId));
+        if(grant.requiredTrainingLevel!=null) assert.match(result.textContent,new RegExp("Required Training Level\\s*"+grant.requiredTrainingLevel,"i"));
+        if(trait.id==="trait.equipment.hamstring") assert.match(result.textContent,/Core-populated Hamstring description/);
+        await assert.rejects(registry.render(createPresentationInput(equipmentContext,envelope,equipmentReader,{equipmentUsage:{sourceId:ownerId,index:owner.traitGrants.length}})),/not present/);
+    }
+}
+console.log("Final Core authored equipment property and Mastery usage: owner, direct grant, exact index and descriptive sidecar checks passed.");

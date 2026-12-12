@@ -64,6 +64,15 @@ jobs:
                   source = pathlib.Path("rules-core") / entry["path"]
                   assert entry["record"] == json.loads(source.read_text()), entry["path"]
                   assert entry["blobSha"] == subprocess.check_output(["git", "-C", "rules-core", "rev-parse", "HEAD:" + entry["path"]], text=True).strip()
+          fixture = json.loads(pathlib.Path("tools/fixtures/generalized-equipment-usage.json").read_text())
+          assert fixture["coreCommit"] == "f146f9df543c4f318fff8d722afb6bc69394cb78"
+          for entry in fixture["sourceFiles"]:
+              source = json.loads((pathlib.Path("rules-core") / entry["path"]).read_text())
+              rows = source if isinstance(source, list) else source["equipmentGroups"] + source["equipmentTypes"]
+              by_id = {row["id"]: row for row in rows}
+              for record in entry["records"]:
+                  assert by_id[record["id"]] == record
+              assert entry["blobSha"] == subprocess.check_output(["git", "-C", "rules-core", "rev-parse", "HEAD:" + entry["path"]], text=True).strip()
           PY
       - run: npm ci
       - name: Exercise each affected consumer adapter against the pinned capture
