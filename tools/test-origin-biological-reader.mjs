@@ -124,6 +124,8 @@ assert.equal(view.querySelectorAll("[data-occurrence-key]").length, red.occurren
 assert.match(view.textContent, /Reference only/);
 assert.match(view.textContent, /Inherited reference occurrence/);
 assert.match(view.textContent, /fire/i);
+assert.match(view.textContent,/Targets in the configured line \(30 feet in length\)/);
+assert.doesNotMatch(view.textContent,/\{area\.shape\}|\{damage\.type\}/);
 assert.match(view.textContent, /Configured source bindings/);
 assert.match(view.textContent, /No suggested Upbringing is authored for this record/);
 assert.ok(view.querySelector('a[href="' + ruleRoute(context.rulesetId, "rule.creature-origination") + '"]'));

@@ -4,7 +4,7 @@
 import { renderStructuredContent, renderStructuredReference, renderNativeAttribution } from "./native-presentation.js";
 import { DEFAULT_RULESET_ID, nativeRuleIdentity, assertSnapshot } from "./rules-context.js";
 import { renderStructuredRule } from "./rule-renderers-specialized.js";
-import { traitDescription } from "./trait-description-presentation.js";
+import { traitDescription, traitMechanicalEvidence } from "./trait-description-presentation.js";
 
 const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const has = v => v !== null && v !== undefined && v !== "";
@@ -175,7 +175,7 @@ function renderOccurrence(root,input,context,canonical) {
                 !["sourceId", "path", "slot", "authoredParameters", "descriptionPresentation", "alternateStrikeModeDescriptionPresentation"].includes(key)));
             if (Object.keys(offer).length)
                 body.append(append(node("details", undefined, "rules-core-secondary-details"),
-                    node("summary", c.slot ? "Source offer — " + label(c.slot) : "Source offer"), fields(offer, input)));
+                    node("summary", c.slot ? "Source offer — " + label(c.slot) : "Source offer"), fields({...offer,...(Object.hasOwn(offer,"offeredValue")?{offeredValue:traitMechanicalEvidence(offer.offeredValue)}:{})}, input)));
         }
     } else body.append(node("p",directReferenceAvailable ?
         "No exact configured offer supplied for this occurrence. Parameters remain unresolved." :
@@ -186,7 +186,7 @@ function renderOccurrence(root,input,context,canonical) {
             body.append(node("p",fieldLabel(key)+": unresolved in this reference."));
     }
     // Expanded occurrence can contain authored overrides; show it separately, never merge into canonical.
-    body.append(append(node("details"),node("summary","Expanded source occurrence"),fields(occurrence.trait,input)));
+    body.append(append(node("details"),node("summary","Expanded source occurrence"),fields(traitMechanicalEvidence(occurrence.trait),input)));
     section(root,"Configured source occurrence",body);
 }
 function sourceList(root,input,projection) {
@@ -248,7 +248,7 @@ export async function renderOriginCharacteristic(input,{occurrence = input.origi
     if (!configured) section(root,"Configuration",node("p","Select an owning source to read its configured parameters."));
     fieldGroup(root,"Additional characteristic fields",Object.entries(trait).filter(([k])=>!used.has(k)),input);
     if (object(trait.alternateStrikeMode))
-        root.append(append(node("details"),node("summary","Alternate strike mode — authored evidence"),fields(trait.alternateStrikeMode,input)));
+        root.append(append(node("details"),node("summary","Alternate strike mode — authored evidence"),fields(traitMechanicalEvidence(trait.alternateStrikeMode),input)));
     for (const notes of [r.reviewNotes,trait.reviewNotes].filter(has))
         root.append(append(node("details",undefined,"rules-core-secondary-details"),
             node("summary","Historical review notes (not current rules)"),renderStructuredContent(notes,{input})));

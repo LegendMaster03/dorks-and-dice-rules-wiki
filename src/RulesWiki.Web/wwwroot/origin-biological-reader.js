@@ -2,7 +2,7 @@
 import { DEFAULT_RULESET_ID, assertSnapshot, nativeRuleIdentity, snapshotKey } from "./rules-context.js";
 import { renderStructuredContent, renderStructuredReference, renderNativeAttribution } from "./native-presentation.js";
 
-import { traitDescription } from "./trait-description-presentation.js";
+import { traitDescription, traitMechanicalEvidence } from "./trait-description-presentation.js";
 
 const kinds = new Set(["species", "ancestry"]);
 const text = value => String(value ?? "Unresolved");
@@ -215,7 +215,7 @@ function offerTable(offers, model, input, fixed = false) {
             if (alternate) body.append(node("p", alternate));
             for (const key of ["offeredValue", "authoredParameters", "requiredChoices", "unresolvedEvidence", "sourceRestriction"])
                 if (offer[key] != null) {
-                    if (key === "offeredValue") body.append(disclosure("Authored offer evidence", format(offer[key], input)));
+                    if (key === "offeredValue") body.append(disclosure("Authored offer evidence", format(traitMechanicalEvidence(offer[key]), input)));
                     else body.append(node("h5", label(key)), format(offer[key], input));
                 }
         }
@@ -275,7 +275,8 @@ export function renderBiologicalDetail(model, input) {
                 heading.append(node("span", name + " (inline source definition)"));
             }
             item.append(heading, node("p", row.name + (occurrence.inherited ? " — Inherited reference occurrence" : " — Own authored occurrence")));
-            const { reviewNotes, description, alternateStrikeMode, ...content } = trait;
+            const { reviewNotes, description, alternateStrikeMode } = trait;
+            const {reviewNotes:notes,...evidence}=traitMechanicalEvidence(trait);
             const descriptions = occurrence.bindings.length ? occurrence.bindings : [occurrence];
             for (const presentation of descriptions) {
                 const prose = traitDescription(presentation.descriptionPresentation, description);
@@ -284,8 +285,7 @@ export function renderBiologicalDetail(model, input) {
                     alternateStrikeMode?.description);
                 if (alternate) item.append(node("p", alternate));
             }
-            item.append(disclosure("Authored mechanical evidence", format({ ...content,
-                ...(alternateStrikeMode ? { alternateStrikeMode } : {}) }, input)));
+            item.append(disclosure("Authored mechanical evidence", format(evidence, input)));
             if (occurrence.bindings.length) item.append(disclosure("Configured source bindings", offerTable(occurrence.bindings, model, input)));
             if (reviewNotes != null) item.append(disclosure("Historical review notes (not rules)", format(reviewNotes, input)));
             block.append(item);
