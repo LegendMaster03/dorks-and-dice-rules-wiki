@@ -4,6 +4,7 @@
 import { renderStructuredContent, renderStructuredReference, renderNativeAttribution } from "./native-presentation.js";
 import { DEFAULT_RULESET_ID, nativeRuleIdentity, assertSnapshot } from "./rules-context.js";
 import { renderStructuredRule } from "./rule-renderers-specialized.js";
+import { traitDescription, traitMechanicalEvidence } from "./trait-description-presentation.js";
 
 const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const has = v => v !== null && v !== undefined && v !== "";
@@ -20,12 +21,10 @@ const current = input => !input.lifecycle || input.lifecycle.isCurrent();
 const contextKeys = ["rulesetId","fingerprint","campaignId","campaignRevisionId"];
 const sameContext = (a,b) => !!a && !!b && contextKeys.every(k => (a[k] ?? null) === (b[k] ?? null));
 const metadata = new Set(["id","name","kind","source","sourcePackage"]);
-const wrapper = input => object(input.record?.definition) && input.record.id === input.rule.id
-    ? input.record.definition : input.record;
 export function supportsOriginCharacteristic(input) {
-    const r = wrapper(input);
-    return input.context.rulesetId === DEFAULT_RULESET_ID && input.rule.kind === "origin-trait" &&
-        object(r) && r.id === input.rule.id && r.kind === "origin-trait" && object(r.trait);
+    const r = input.record;
+    return input.context.rulesetId === DEFAULT_RULESET_ID && input.rule.kind === "trait" &&
+        object(r) && r.id === input.rule.id && r.kind === "trait" && !!input.originOccurrence;
 }
 const groups = [
     ["Activation and timing", ["activation","trigger","timing","reaction","when","requiredCharacterLevel","rollAdvantage"]],
@@ -63,7 +62,7 @@ const readable = (k,v) => {
         || (k === "value" && v === "proficiency-bonus")) return token(v);
     return v;
 };
-const referenceFields = new Set(["ruleId","traitId","canonicalTraitId","requiresTraitDefinitionId","spellId","targetId"]);
+const referenceFields = new Set(["ruleId","spellId","targetId"]);
 function exactReference(key, value, input) {
     if (!referenceFields.has(key) || typeof value !== "string") return null;
     try { nativeRuleIdentity(value); } catch { return null; }
@@ -117,17 +116,28 @@ function assertOccurrenceRequest(input,request) {
         throw Error("Characteristic occurrence snapshot or identity mismatch.");
     nativeRuleIdentity(request.selectedSourceId);
     nativeRuleIdentity(request.sourceId);
-    if (typeof request.path !== "string" || !/^\/traits\/(0|[1-9][0-9]*)$/.test(request.path))
+    if (typeof request.path !== "string" || !/^\/(traits|operationalOriginTraitIds|installedOriginTraitIds)\/(0|[1-9][0-9]*)$/.test(request.path))
         throw Error("Invalid characteristic occurrence path.");
 }
 /** C/B supply selected lineage identity AND defining occurrence; no name-based lookup.
  * Returns authoritative data only. A missing directReference remains unresolved.
  */
-export async function readCharacteristicOccurrence(input,request) {
+export async function readCharacteristicOccurrence(input,request,relationships = null) {
     assertOccurrenceRequest(input,request);
     const reader = scopedReader(input);
     if (!reader) throw Error("Characteristic occurrence reference unavailable.");
     if (!current(input)) return null;
+    if (!request.path.startsWith("/traits/")) {
+        const reverse = relationships ?? assertSnapshot(input.context, await reader.originTraitSources(input.rule.id));
+        if (!current(input)) return null;
+        const matches = reverse.sources.filter(row => row.sourceId === request.sourceId && row.path === request.path &&
+            ["construct-installed-reference","construct-operational-reference"].includes(row.relation));
+        if (request.selectedSourceId !== request.sourceId || matches.length !== 1)
+            throw Error("Construct characteristic occurrence is not present in the selected source.");
+        const source = matches[0];
+        return {source:{...source,id:source.sourceId},selected:{...source,id:source.sourceId},
+            occurrence:{trait:input.record},candidates:[],directReferenceAvailable:false,construct:true};
+    }
     const projection = assertSnapshot(input.context,await reader.originSource(request.selectedSourceId));
     if (!current(input)) return null;
     if (projection.sourceId !== request.selectedSourceId || projection.contractVersion !== 1)
@@ -142,20 +152,30 @@ export async function readCharacteristicOccurrence(input,request) {
         directReferenceAvailable:projection.directReference !== null && projection.directReference !== undefined};
 }
 function renderOccurrence(root,input,context,canonical) {
-    const {source,selected,occurrence,candidates,directReferenceAvailable} = context;
+    const {source,selected,occurrence,candidates,directReferenceAvailable,construct} = context;
     const body = node("div");
     body.append(append(node("p"),node("strong","Selected lineage: "),renderStructuredReference(selected.id,input,selected.name)));
     body.append(append(node("p"),node("strong","Defining source: "),renderStructuredReference(source.id,input,source.name)));
     if (source.inheritedSource) body.append(node("p","Inherited source occurrence; not an active character manifestation."));
+    if (construct) body.append(node("p","Construct " + label(source.relation) + " — " + source.path +
+        ". This authored reference does not establish an installed, powered, or applicable trait."));
+    const presentations = candidates.length ? candidates : [occurrence];
+    for (const presentation of presentations) {
+        const prose = traitDescription(presentation.descriptionPresentation, occurrence.trait.description);
+        if (prose) body.append(node("p",prose));
+        const alternate = traitDescription(presentation.alternateStrikeModeDescriptionPresentation,
+            occurrence.trait.alternateStrikeMode?.description);
+        if (alternate) body.append(node("p",alternate));
+    }
     if (candidates.length) {
         for (const c of candidates) {
             if (object(c.authoredParameters) && Object.keys(c.authoredParameters).length)
                 body.append(fields(c.authoredParameters, input));
             const offer = Object.fromEntries(Object.entries(c).filter(([key]) =>
-                !["sourceId", "path", "slot", "authoredParameters"].includes(key)));
+                !["sourceId", "path", "slot", "authoredParameters", "descriptionPresentation", "alternateStrikeModeDescriptionPresentation"].includes(key)));
             if (Object.keys(offer).length)
                 body.append(append(node("details", undefined, "rules-core-secondary-details"),
-                    node("summary", c.slot ? "Source offer — " + label(c.slot) : "Source offer"), fields(offer, input)));
+                    node("summary", c.slot ? "Source offer — " + label(c.slot) : "Source offer"), fields({...offer,...(Object.hasOwn(offer,"offeredValue")?{offeredValue:traitMechanicalEvidence(offer.offeredValue)}:{})}, input)));
         }
     } else body.append(node("p",directReferenceAvailable ?
         "No exact configured offer supplied for this occurrence. Parameters remain unresolved." :
@@ -166,14 +186,14 @@ function renderOccurrence(root,input,context,canonical) {
             body.append(node("p",fieldLabel(key)+": unresolved in this reference."));
     }
     // Expanded occurrence can contain authored overrides; show it separately, never merge into canonical.
-    body.append(append(node("details"),node("summary","Expanded source occurrence"),fields(occurrence.trait,input)));
+    body.append(append(node("details"),node("summary","Expanded source occurrence"),fields(traitMechanicalEvidence(occurrence.trait),input)));
     section(root,"Configured source occurrence",body);
 }
 function sourceList(root,input,projection) {
     const body = node("div");
     if (!projection.sources.length) body.append(node("p","No source relationships returned by the current catalog."));
     for (const [relation,title] of [["biological-occurrence","Biological source occurrences"],
-        ["construct-operational-reference","Construct operational references"]]) {
+        ["construct-operational-reference","Construct operational references"], ["construct-installed-reference","Construct installed references"]]) {
         const list = node("ul",undefined,"rules-core-rule-list");
         for (const source of projection.sources.filter(s => s.relation === relation)) {
             list.append(append(node("li"),renderStructuredReference(source.sourceId,input,source.name ?? source.sourceId),
@@ -183,28 +203,41 @@ function sourceList(root,input,projection) {
     }
     section(root,"Source relationships",body);
 }
-export async function renderOriginCharacteristic(input,{occurrence = null} = {}) {
+export async function renderOriginCharacteristic(input,{occurrence = input.originOccurrence ?? null} = {}) {
     if (!supportsOriginCharacteristic(input)) throw Error("Unsupported characteristic record.");
-    const r = wrapper(input), trait = r.trait, reader = scopedReader(input);
+    const r = input.record, reader = scopedReader(input);
+    if (!reader || !occurrence) throw Error("Characteristic usage reference unavailable.");
     if (!current(input)) return null;
     // Read at most one reverse projection and one explicitly selected lineage. No source fan-out.
-    const relationships = reader ? assertSnapshot(input.context,await reader.originTraitSources(input.rule.id)) : null;
+    const relationships = assertSnapshot(input.context,await reader.originTraitSources(input.rule.id));
     if (!current(input)) return null;
     if (relationships && (relationships.traitId !== input.rule.id || relationships.contractVersion !== 1 || relationships.complete !== true))
         throw Error("Invalid characteristic relationship projection.");
-    const configured = occurrence ? await readCharacteristicOccurrence(input,occurrence) : null;
+    if (!sameContext(input.context,occurrence.context) || occurrence.canonicalTraitId !== input.rule.id)
+        throw Error("Characteristic usage snapshot or identity mismatch.");
+    if (occurrence.indexOnly) {
+        const hierarchy = assertSnapshot(input.context,await reader.originHierarchy("characteristics"));
+        if (!current(input)) return null;
+        if (!hierarchy.rows.some(row=>row.id===input.rule.id && row.characteristicFamilies.length>0))
+            throw Error("Trait is not an Origin characteristic usage.");
+    }
+    const configured = occurrence.indexOnly ? null : await readCharacteristicOccurrence(input,occurrence,relationships);
+    const trait = configured?.occurrence.trait ?? r;
     if (!current(input)) return null;
-    const operational = trait.requiresOperationalComponent === true ||
-        relationships?.sources.some(s => s.relation === "construct-operational-reference");
+    const operational = configured?.construct === true ||
+        relationships.sources.some(s => s.relation === "construct-operational-reference");
     const root = renderStructuredRule(r,{nativeTitle:input.rule.name,renderContent:v=>renderStructuredContent(v,{input})},{
-        summary:[["Reference type", configured ? "Configured characteristic" : operational ? "Construct operational characteristic" : "Canonical characteristic"],
+        summary:[["Reference type", configured ? "Configured characteristic" : operational ? "Construct operational characteristic" : "Origin characteristic usage"],
             ["Rules status", r.rulesStatus ?? r.status ?? trait.rulesStatus ?? trait.status]],
         sections:[]});
     root.classList.add("card","card-body","mb-3","native-reference-article","native-origin-characteristic");
     if (configured) renderOccurrence(root, input, configured, trait);
     root.append(node("p","Reference only. This view does not establish ownership, eligibility or activation."));
-    if (has(trait.description)) section(root, configured ? "Canonical rules" : "Description", renderStructuredContent(trait.description, {input}));
-    const used = new Set(["id","name","description","reviewNotes"]);
+    if (!configured) {
+        const prose = traitDescription(null, trait.description);
+        if (prose) section(root,"Authored description (source configuration not selected)",node("p",prose));
+    }
+    const used = new Set(["id","name","kind","description","reviewNotes","source","sourcePackage","alternateStrikeMode"]);
     for (const [title,keys] of groups) {
         const entries = keys.filter(k=>own(trait,k)&&has(trait[k])).map(k=>[k,trait[k]]);
         entries.forEach(([k])=>used.add(k));
@@ -212,17 +245,14 @@ export async function renderOriginCharacteristic(input,{occurrence = null} = {})
             entries.push(["authoredComposition",r.originComposition]);
         fieldGroup(root,title,entries,input);
     }
-    if (!configured && object(trait.originBindings) && Object.keys(trait.originBindings).length)
-        section(root,"Configuration",node("p","Source-bound parameters are unresolved in this canonical reference."));
+    if (!configured) section(root,"Configuration",node("p","Select an owning source to read its configured parameters."));
     fieldGroup(root,"Additional characteristic fields",Object.entries(trait).filter(([k])=>!used.has(k)),input);
-    const remaining = Object.entries(r).filter(([k])=>!metadata.has(k)&&!["trait","originComposition","reviewNotes"].includes(k));
-    fieldGroup(root,"Additional definition fields",remaining,input);
-    if (r !== input.record) fieldGroup(root,"Record context",Object.entries(input.record).filter(([k])=>!metadata.has(k)&&k!=="definition"),input);
+    if (object(trait.alternateStrikeMode))
+        root.append(append(node("details"),node("summary","Alternate strike mode — authored evidence"),fields(traitMechanicalEvidence(trait.alternateStrikeMode),input)));
     for (const notes of [r.reviewNotes,trait.reviewNotes].filter(has))
         root.append(append(node("details",undefined,"rules-core-secondary-details"),
             node("summary","Historical review notes (not current rules)"),renderStructuredContent(notes,{input})));
-    if (relationships) sourceList(root,input,relationships);
-    else section(root,"Source relationships",node("p","Source relationship reference unavailable for this catalog snapshot."));
+    sourceList(root,input,relationships);
     root.append(renderNativeAttribution(input));
     return root;
 }

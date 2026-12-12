@@ -168,19 +168,19 @@ function benefit(parent, b, state, source, pointer) {
                 li.append(node("h5", option.name ?? label(option.id ?? "Option"), "h6"));
                 if (Array.isArray(option.benefits)) option.benefits.forEach((child, j) =>
                     benefit(li, child, state, source, pointer + "/options/" + i + "/benefits/" + j));
-                qualification(li, option.equipmentProficiencyGrants, state, source, pointer + "/options/" + i + "/equipmentProficiencyGrants");
-                fields(li, option, state, new Set(["id", "name", "benefits", "equipmentProficiencyGrants"]));
+                qualification(li, option.equipmentTrainingGrants, state, source, pointer + "/options/" + i + "/equipmentTrainingGrants");
+                fields(li, option, state, new Set(["id", "name", "benefits", "equipmentTrainingGrants"]));
                 provenance(li, state, source, pointer + "/options/" + i);
             }
             list.append(li);
         });
         block.append(list);
     }
-    qualification(block, b.equipmentProficiencyGrants, state, source, pointer + "/equipmentProficiencyGrants");
+    qualification(block, b.equipmentTrainingGrants, state, source, pointer + "/equipmentTrainingGrants");
     fields(block, b, state, new Set(["id", "name", "grantType", "description", "choiceCount", "extraLanguages",
         ...(object(b.competencyTraining) ? ["competencyTraining"] : []),
         ...(Array.isArray(b.options) ? ["options"] : []),
-        "equipmentProficiencyGrants"]));
+        "equipmentTrainingGrants"]));
     provenance(block, state, source, pointer);
     parent.append(block);
 }
@@ -189,7 +189,7 @@ function benefits(parent, source, state) {
     if (Array.isArray(r.benefits) && r.benefits.length) r.benefits.forEach((b, i) => benefit(parent, b, state, source, "/benefits/" + i));
     else if (present(r.benefits) && !Array.isArray(r.benefits)) parent.append(valueNode(r.benefits, state));
     else parent.append(node("p", "No benefits are supplied in this record."));
-    qualification(parent, r.equipmentProficiencyGrants, state, source, "/equipmentProficiencyGrants");
+    qualification(parent, r.equipmentTrainingGrants, state, source, "/equipmentTrainingGrants");
 }
 // This is a local authored cross-reference for display, not an eligible
 // option calculation. Ambiguous or absent IDs are left unresolved.
@@ -242,7 +242,7 @@ function equipment(parent, equipment, state, source) {
     fields(s, equipment, state, new Set(["description", "currency", ...(Array.isArray(equipment.items) ? ["items"] : [])]));
 }
 const knownRecord = new Set(["id", "name", "kind", "status", "rulesStatus", "selectable", "description", "parent",
-    "allowParentSelection", "benefits", "equipmentProficiencyGrants", "startingEquipment", "suggestedCharacteristics",
+    "allowParentSelection", "benefits", "equipmentTrainingGrants", "startingEquipment", "suggestedCharacteristics",
     "suggestedSchemes", "suggestedSpecialties", "reviewNotes", "source", "sourcePackage"]);
 function extraRecord(parent, record, state) {
     const extras = Object.fromEntries(Object.entries(record).filter(([k]) => !knownRecord.has(k)));

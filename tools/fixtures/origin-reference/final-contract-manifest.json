@@ -1,0 +1,32 @@
+{
+  "contractVersion": 1,
+  "coreCommit": "f146f9df543c4f318fff8d722afb6bc69394cb78",
+  "rulesetId": "first-party-001",
+  "fingerprint": "4754e34083cfea8bd9999bae17c7dc864af76959db2190a344bf91d91db81665",
+  "workflowRun": 48938202794,
+  "workflowJob": 150516549631,
+  "fixtureCount": 16,
+  "source": "Actual authenticated HTTP test OriginReferenceReadsUseActualExpandedSnapshotAndExactFingerprint; assembled from exact-checkout workflow capture chunks. No edited projections.",
+  "format": "JSON object keyed by original response filename",
+  "totalEnvelopeCount": 16,
+  "inventory": {
+    "biological": {
+      "species": 9,
+      "ancestry": 34
+    },
+    "characteristics": {
+      "biological": 97,
+      "construct": 8
+    },
+    "upbringing": 13,
+    "backgrounds": 16,
+    "construct-components": 46,
+    "construct-options": {
+      "construct-design": 12,
+      "construct-enhancement": 22,
+      "construct-material": 18,
+      "construct-power-source": 4,
+      "crafting-recipe": 90
+    }
+  }
+}

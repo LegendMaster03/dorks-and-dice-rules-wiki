@@ -12,11 +12,7 @@ const { createRulesContext, ruleRoute, createRenderLifecycle } =
     await import("../src/RulesWiki.Web/wwwroot/rules-context.js");
 const { createNativeRendererRegistry, mountNativePresentation } = await import("../src/RulesWiki.Web/wwwroot/native-presentation.js");
 const { createOriginReferenceReader } = await import("../src/RulesWiki.Web/wwwroot/origin-reference-reader.js");
-const fixtureRoot = new URL("./fixtures/origin-reference/", import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", fixtureRoot), "utf8"));
-const actual = Object.assign({}, ...["responses.json.gz", "hierarchies.json.gz",
-    "construct-characteristic-hierarchies.json.gz"].map(file =>
-    JSON.parse(gunzipSync(readFileSync(new URL(file, fixtureRoot))).toString("utf8"))));
+import {manifest,captures as actual} from "./origin-reference-fixtures.mjs";
 const envelopes = Object.values(actual);
 const context = createRulesContext({ rulesetId: manifest.rulesetId, fingerprint: manifest.fingerprint });
 const source = JSON.parse(readFileSync(new URL("./fixtures/construct-reference/source-records.json", import.meta.url), "utf8"));
@@ -86,7 +82,7 @@ assert.deepEqual(calls, [component.componentId]);
 assert.match(detail.textContent, /Additional units do not independently grant extra movement speed/);
 assert.match(detail.textContent, /Physical suitability/);
 const hasLink = (article, id) => [...article.querySelectorAll("a")].some(a => a.getAttribute("href") === "/wiki" + ruleRoute(context.rulesetId, id));
-assert.ok(hasLink(detail, "trait.construct.ordinary-ground-movement"));
+assert.ok([...detail.querySelectorAll("a")].some(a=>a.getAttribute("href")?.includes("/rules/trait.construct.ordinary-ground-movement?") && a.getAttribute("href").includes("originPath=")));
 assert.ok(hasLink(detail, "crafting-recipe.construct-component.locomotion-unit"));
 assert.ok(hasLink(detail, "construct-design.wheeled-drive"));
 for (const power of source.records["power-sources.json"]) {
@@ -177,11 +173,11 @@ const mountLifecycle = createRenderLifecycle();
 const mounted = document.createElement("div");
 const mountInput = { ...capturedInput, lifecycle: mountLifecycle.begin(context, component.componentId) };
 assert.equal(await mountNativePresentation(mounted, registry, mountInput), true);
-assert.ok(hasLink(mounted, "trait.construct.ordinary-ground-movement"));
+assert.ok([...mounted.querySelectorAll("a")].some(a=>a.getAttribute("href")?.includes("/rules/trait.construct.ordinary-ground-movement?") && a.getAttribute("href").includes("originPath=")));
 const late = { ...capturedInput, lifecycle: mountLifecycle.begin(context, component.componentId),
     references: { ...capturedReader, async originComponent() { mountLifecycle.cancel(); return component; } } };
 assert.equal(await mountNativePresentation(mounted, registry, late), false);
-assert.ok(hasLink(mounted, "trait.construct.ordinary-ground-movement"));
+assert.ok([...mounted.querySelectorAll("a")].some(a=>a.getAttribute("href")?.includes("/rules/trait.construct.ordinary-ground-movement?") && a.getAttribute("href").includes("originPath=")));
 assert.equal(supportsConstructReference({ ...locomotionInput, references: mismatchedReader }), false);
 const wrongTarget = { ...reader, async originComponent() { return { ...component, componentId: "construct-component.structural-frame" }; } };
 await assert.rejects(renderConstructReference({ ...locomotionInput, references: wrongTarget }), /identity mismatch/);

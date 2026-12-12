@@ -18,7 +18,7 @@ const dom = new JSDOM("<main></main>", { url: "https://wiki.example.test/" });
 for (const key of ["window", "document", "Node", "NodeFilter", "Element", "HTMLElement", "Event"]) globalThis[key] = dom.window[key];
 const main = document.querySelector("main");
 const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
-const coreCommit = "0baa466b7fc8f55e5d675b886f76e95f9a4b551f";
+const coreCommit = "f146f9df543c4f318fff8d722afb6bc69394cb78";
 const records = new Map();
 for (const file of ["upbringings-1", "upbringings-2", "backgrounds-1", "backgrounds-2"]) {
     const pack = read("./fixtures/life-experiences/" + file + ".json");
@@ -31,10 +31,7 @@ for (const file of ["upbringings-1", "upbringings-2", "backgrounds-1", "backgrou
     }
 }
 const fixture = id => { assert.ok(records.has(id), id); return records.get(id); };
-const manifest = read("./fixtures/origin-reference/manifest.json");
-const captures = {};
-for (const file of ["responses", "hierarchies", "construct-characteristic-hierarchies"])
-    Object.assign(captures, JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/origin-reference/" + file + ".json.gz", import.meta.url)))));
+import {manifest,captures} from "./origin-reference-fixtures.mjs";
 const context = createRulesContext({ rulesetId: manifest.rulesetId, fingerprint: manifest.fingerprint });
 const descriptor = { id: context.rulesetId, fingerprint: context.fingerprint, capabilities: { read: true, originReferenceContractVersion: 1 } };
 const registry = createNativeRendererRegistry();
@@ -153,8 +150,8 @@ assert.ok(drow.querySelector('a[href="/rulesets/first-party-001/rules/upbringing
 assert.equal(view("upbringing.elf.general").querySelector(".life-experience-inherited"), null);
 assert.match(view("upbringing.gnome.general").textContent, /not independently selectable/);
 assert.match(view("upbringing.aristocratic").textContent, /available to any Species/);
-assert.match(view("upbringing.aristocratic").textContent, /Ranks granted: 0/);
-assert.match(view("upbringing.aristocratic").textContent, /Proficiency granted: Yes/);
+assert.match(view("upbringing.aristocratic").textContent, /Ranks granted: 1/);
+assert.match(view("upbringing.aristocratic").textContent, /Proficiency granted: No/);
 assert.match(view("upbringing.elf.wood").textContent, /forest-navigation/);
 const entertainer = view("background.entertainer");
 assert.match(entertainer.textContent, /Choose 1/);
@@ -169,7 +166,7 @@ assert.match(itemBranches[0].textContent, /Mundane performance prop/);
 assert.equal(itemBranches[1].dataset.whenOptionId, "musical-instrument");
 assert.match(itemBranches[1].textContent, /When Musical Instrument Training is chosen/);
 assert.match(itemBranches[1].textContent, /entertainer-musical-instrument/);
-assert.ok(entertainer.querySelector('[data-source-pointer="/benefits/2/options/1/equipmentProficiencyGrants/choices/0"]'));
+assert.ok(entertainer.querySelector('[data-source-pointer="/benefits/2/options/1/equipmentTrainingGrants/choices/0"]'));
 assert.ok(entertainer.querySelector(".life-experience-equipment [data-source-pointer='/startingEquipment/items/0']"));
 assert.equal(entertainer.querySelector('a[href$="/equipment.group.tool.musical-instrument"]'), null);
 assert.ok(view("background.gladiator").querySelector('a[href="/rulesets/first-party-001/rules/equipment.group.weapon.all"]'));

@@ -137,7 +137,7 @@ export function renderConstructIndex(input, index, selectedId = null, { toolBase
 }
 
 const explicitKeys = new Set(["craftingRecipeId", "recipeId", "defaultRecipeId", "producesDefinitionId",
-    "competencyId", "materialId", "operationalOriginTraitIds", "catalogReferences"]);
+    "competencyId", "materialId", "operationalOriginTraitIds", "installedOriginTraitIds", "catalogReferences"]);
 const validId = id => {
     try { nativeRuleIdentity(id); return true; } catch { return false; }
 };
@@ -156,9 +156,15 @@ function renderValue(input, value, key = "", depth = 0) {
     if (explicitKeys.has(key) && typeof value === "string") return reference(input, value);
     if (Array.isArray(value)) {
         const list = node("ol", undefined, "mb-2");
-        for (const entry of value) {
+        for (const [index, entry] of value.entries()) {
             const item = node("li");
-            item.append(renderValue(input, entry, key, depth + 1));
+            if (["operationalOriginTraitIds","installedOriginTraitIds"].includes(key) && typeof entry === "string" && validId(entry)) {
+                const anchor = reference(input, entry);
+                if (anchor.tagName === "A") anchor.href += "?" + new URLSearchParams({
+                    originSelected:input.rule.id,originSource:input.rule.id,originPath:"/"+key+"/"+index
+                });
+                item.append(anchor);
+            } else item.append(renderValue(input, entry, key, depth + 1));
             list.append(item);
         }
         if (!value.length) return renderStructuredContent("None listed.", { input });

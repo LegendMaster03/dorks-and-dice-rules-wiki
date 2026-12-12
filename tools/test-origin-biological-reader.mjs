@@ -8,14 +8,7 @@ import { createRulesetReader } from "../src/RulesWiki.Web/wwwroot/native-present
 import { supportsBiologicalReader, createBiologicalHierarchy, createBiologicalReader,
     biologicalDetailModel, renderBiologicalIndex, renderBiologicalDetail } from "../src/RulesWiki.Web/wwwroot/origin-biological-reader.js";
 
-const base = new URL("./fixtures/origin-reference/", import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", base), "utf8"));
-const captured = {};
-for (const [name, digest] of [["responses.json.gz", "responsePackSha256"], ["hierarchies.json.gz", "hierarchyPackSha256"]]) {
-    const bytes = readFileSync(new URL(name, base));
-    assert.equal(createHash("sha256").update(bytes).digest("hex"), manifest[digest]);
-    Object.assign(captured, JSON.parse(gunzipSync(bytes).toString("utf8")));
-}
+import {manifest,captures as captured} from "./origin-reference-fixtures.mjs";
 const context = createRulesContext({ rulesetId: manifest.rulesetId, fingerprint: manifest.fingerprint });
 const descriptor = { id: context.rulesetId, fingerprint: context.fingerprint, capabilities: { read: true, originReferenceContractVersion: 1 } };
 const calls = [];
@@ -116,11 +109,23 @@ const rerender = renderBiologicalIndex(tree, input, { selectedId: red.selected.i
 assert.equal(rerender.querySelector("input").value, search.value);
 const view = renderBiologicalDetail(red, input);
 mount.append(view);
-assert.ok(view.querySelector('a[href="' + ruleRoute(context.rulesetId, "trait.breath-weapon") + '"]'));
+// A configured occurrence must not navigate to a bare shared trait template.
+const breathOccurrence = red.occurrences.find(x => x.canonicalTraitId === "trait.breath-weapon");
+const breathHeading = [...view.querySelectorAll("[data-occurrence-key]")]
+    .find(x => x.dataset.occurrenceKey === breathOccurrence.occurrenceKey).querySelector("h5 a");
+assert.ok(breathHeading);
+const breathUrl = new URL(breathHeading.href);
+assert.equal(breathUrl.pathname, ruleRoute(context.rulesetId, "trait.breath-weapon"));
+assert.equal(breathUrl.searchParams.get("originSelected"), red.selected.id);
+assert.equal(breathUrl.searchParams.get("originSource"), breathOccurrence.sourceId);
+assert.equal(breathUrl.searchParams.get("originPath"), breathOccurrence.path);
+assert.equal(view.querySelector('h5 a[href="' + ruleRoute(context.rulesetId, "trait.breath-weapon") + '"]'), null);
 assert.equal(view.querySelectorAll("[data-occurrence-key]").length, red.occurrences.length);
 assert.match(view.textContent, /Reference only/);
 assert.match(view.textContent, /Inherited reference occurrence/);
 assert.match(view.textContent, /fire/i);
+assert.match(view.textContent,/Targets in the configured line \(30 feet in length\)/);
+assert.doesNotMatch(view.textContent,/\{area\.shape\}|\{damage\.type\}/);
 assert.match(view.textContent, /Configured source bindings/);
 assert.match(view.textContent, /No suggested Upbringing is authored for this record/);
 assert.ok(view.querySelector('a[href="' + ruleRoute(context.rulesetId, "rule.creature-origination") + '"]'));

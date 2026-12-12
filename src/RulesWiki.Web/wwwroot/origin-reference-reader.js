@@ -23,14 +23,18 @@ export function createOriginReferenceReader(api, context, descriptor) {
         biological: ["species", "ancestry"],
         upbringing: ["upbringing"],
         backgrounds: ["background"],
-        characteristics: ["origin-trait"],
+        characteristics: ["trait"],
         "construct-components": ["construct-component"],
         "construct-options": ["construct-design", "construct-enhancement", "construct-material", "construct-power-source", "crafting-recipe"]
     };
     const validHierarchy = (family, response) => {
         const rows = response.rows;
         if (response.complete !== true || !Array.isArray(rows) || rows.length > 256 ||
-            !rows.every(row => validRow(row) && familyKinds[family].includes(row.kind))) return false;
+            !rows.every(row => validRow(row) && familyKinds[family].includes(row.kind) &&
+                (family !== "characteristics" || Array.isArray(row.characteristicFamilies) &&
+                    row.characteristicFamilies.length > 0 &&
+                    row.characteristicFamilies.every(f => f === "biological" || f === "construct") &&
+                    new Set(row.characteristicFamilies).size === row.characteristicFamilies.length))) return false;
         const ids = new Set(rows.map(row => row.id));
         return ids.size === rows.length && rows.every(row => row.parentId == null ||
             (validId(row.parentId) && row.parentId !== row.id && ids.has(row.parentId)));
@@ -41,7 +45,7 @@ export function createOriginReferenceReader(api, context, descriptor) {
         occurrence?.sourceId === row.id && occurrence.index === index &&
         occurrence.path === "/traits/" + index &&
         (occurrence.canonicalTraitId == null ||
-            (validId(occurrence.canonicalTraitId) && occurrence.canonicalTraitId.startsWith("trait."))) &&
+            validId(occurrence.canonicalTraitId)) &&
         occurrence.trait != null && typeof occurrence.trait === "object" &&
         occurrence.localId === (occurrence.trait.id ?? null) &&
         row.definition.traits?.[index]?.id === occurrence.trait.id;
@@ -85,8 +89,9 @@ export function createOriginReferenceReader(api, context, descriptor) {
                         /^[0-9]+$/.test(row.path.slice(prefix.length));
                     return row.relation === "biological-occurrence"
                         ? ["species", "ancestry"].includes(row.kind) && indexed("/traits/")
-                        : row.relation === "construct-operational-reference" && typeof row.kind === "string" &&
-                            row.kind.startsWith("construct-") && indexed("/operationalOriginTraitIds/");
+                        : typeof row.kind === "string" && row.kind.startsWith("construct-") &&
+                            (row.relation === "construct-operational-reference" && indexed("/operationalOriginTraitIds/") ||
+                             row.relation === "construct-installed-reference" && indexed("/installedOriginTraitIds/"));
                 }));
         },
         async originMethods(scope = "all") {

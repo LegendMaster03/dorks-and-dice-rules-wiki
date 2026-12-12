@@ -1,3 +1,4 @@
+import * as finalFixtures from "./origin-reference-fixtures.mjs";
 // Native reference operation and browser adapter contract checks.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -80,27 +81,7 @@ try {
     }) }, context, descriptor);
     await assert.rejects(wrongScope.originMethods('creature-type.dragon'), /projection/);
     // Complete actual response envelopes captured from Core's authenticated HTTP test.
-    const fixturePath = new URL('./fixtures/origin-reference/', import.meta.url);
-    const manifest = JSON.parse(readFileSync(new URL('manifest.json', fixturePath), 'utf8'));
-    const compressed = readFileSync(new URL('responses.json.gz', fixturePath));
-    assert.equal(createHash('sha256').update(compressed).digest('hex'), manifest.responsePackSha256);
-    const actual = JSON.parse(gunzipSync(compressed).toString('utf8'));
-    assert.equal(Object.keys(actual).length, manifest.fixtureCount);
-    const hierarchyCompressed = readFileSync(new URL('hierarchies.json.gz', fixturePath));
-    assert.equal(createHash('sha256').update(hierarchyCompressed).digest('hex'), manifest.hierarchyPackSha256);
-    const hierarchies = JSON.parse(gunzipSync(hierarchyCompressed).toString('utf8'));
-    assert.equal(Object.keys(hierarchies).length, manifest.hierarchyFixtureCount);
-    const constructCompressed = readFileSync(new URL('construct-characteristic-hierarchies.json.gz', fixturePath));
-    assert.equal(createHash('sha256').update(constructCompressed).digest('hex'), manifest.constructCharacteristicHierarchyPackSha256);
-    const constructHierarchies = JSON.parse(gunzipSync(constructCompressed).toString('utf8'));
-    assert.equal(Object.keys(constructHierarchies).length, manifest.constructCharacteristicHierarchyFixtureCount);
-    Object.assign(actual, hierarchies, constructHierarchies);
-    assert.equal(Object.keys(actual).length, manifest.totalEnvelopeCount);
-    for (const envelope of Object.values(actual)) {
-        assert.equal(envelope.rulesetId, manifest.rulesetId);
-        assert.equal(envelope.fingerprint, manifest.fingerprint);
-        assert.equal(envelope.contractVersion, manifest.contractVersion);
-    }
+    const {manifest,captures:actual} = finalFixtures;
     const pinned = createRulesContext({ rulesetId: manifest.rulesetId, fingerprint: manifest.fingerprint });
     const pinnedDescriptor = { id: pinned.rulesetId, fingerprint: pinned.fingerprint,
         capabilities: { read: true, originReferenceContractVersion: 1 } };
@@ -135,8 +116,8 @@ try {
     assert.equal(backgrounds.rows.find(x => x.id === 'background.acolyte').selectable, true);
     const characteristicTree = await pinnedReader.originHierarchy('characteristics');
     assert.equal(characteristicTree.rows.length, 105);
-    assert.equal(characteristicTree.rows.filter(x => x.characteristicFamily === 'biological').length, 97);
-    assert.equal(characteristicTree.rows.filter(x => x.characteristicFamily === 'construct').length, 8);
+    assert.equal(characteristicTree.rows.filter(x => x.characteristicFamilies.includes('biological')).length, 97);
+    assert.equal(characteristicTree.rows.filter(x => x.characteristicFamilies.includes('construct')).length, 8);
     assert.ok(characteristicTree.rows.every(x => x.selectable === null));
     const components = await pinnedReader.originHierarchy('construct-components');
     assert.equal(components.rows.length, 46);
@@ -174,7 +155,7 @@ try {
     const culture = await pinnedReader.originSource('upbringing.elf.wood');
     assert.equal(culture.lineage[0].id, 'upbringing.elf.general');
     assert.equal(culture.lineage[0].definition.selectable, false);
-    assert.equal(culture.lineage[1].definition.equipmentProficiencyGrants.fixed[0].targetId, 'equipment.weapon.shortbow');
+    assert.equal(culture.lineage[1].definition.equipmentTrainingGrants.fixed[0].targetId, 'equipment.weapon.shortbow');
     const gene = await pinnedReader.originTraitSources('trait.low-light-vision');
     assert.equal(gene.sources.length, 5);
     assert.ok(gene.sources.every(x => x.relation === 'biological-occurrence'));

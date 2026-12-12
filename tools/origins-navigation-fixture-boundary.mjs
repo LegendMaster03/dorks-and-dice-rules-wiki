@@ -1,12 +1,11 @@
+import * as finalFixtures from "./origin-reference-fixtures.mjs";
 // Shared local-only fixture transport for Workstream B tests and browser preview.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 export function createOriginsFixtureBoundary() {
 const read = p => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
-const manifest = read("./fixtures/origin-reference/manifest.json");
-const captures = Object.assign({}, ...["responses.json.gz", "hierarchies.json.gz", "construct-characteristic-hierarchies.json.gz"].map(name =>
-    JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/origin-reference/" + name, import.meta.url))).toString("utf8"))));
+const {manifest,captures} = finalFixtures;
 const first = new Map();
 for (const response of Object.values(captures)) {
     for (const row of response.rows ?? []) first.set(row.id, { id: row.id, name: row.name, kind: row.kind });
@@ -71,7 +70,7 @@ const handle = async (url, options = {}, toolRoute = "/") => {
     const args = JSON.parse(options.body).arguments;
     calls.push([op, ...args]);
     if (op === "getNativeRulesets") return reply({ rulesets: [...allowed].map(id => ({
-        id, fingerprint: fingerprints.get(id), entityCount: catalogs.get(id).length,
+        id, fingerprint: fingerprints.get(id), entityCount: catalogs.get(id).filter(row=>id!==manifest.rulesetId||row.kind!=="trait").length,
         capabilities: { read: true, write: false, ...(id === manifest.rulesetId ? { originReferenceContractVersion: 1 } : {}) }
     })) });
     const [id, parameter, target] = args;
@@ -109,11 +108,12 @@ const handle = async (url, options = {}, toolRoute = "/") => {
     assert.equal(op, "searchNativeRules");
     const filters = parameter;
     assert.ok(filters.limit <= 100);
-    const matched = rows.filter(r => (!filters.category || r.kind === filters.category) &&
+    const visible=rows.filter(row=>id!==manifest.rulesetId||row.kind!=="trait");
+    const matched = visible.filter(r => (!filters.category || r.kind === filters.category) &&
         (!filters.q || (r.id + " " + r.name).toLowerCase().includes(filters.q.toLowerCase())));
     matched.sort((a,b) => a.id.localeCompare(b.id));
     return reply({ rulesetId: id, fingerprint, total: matched.length, offset: filters.offset, limit: filters.limit,
-        categoryFacets: [...new Set(rows.map(r => r.kind))].map(kind => ({ kind, count: rows.filter(r => r.kind === kind).length })),
+        categoryFacets: [...new Set(visible.map(r => r.kind))].map(kind => ({ kind, count: visible.filter(r => r.kind === kind).length })),
         rules: matched.slice(filters.offset, filters.offset + filters.limit).map(({id,name,kind}) => ({id,name,kind})) });
 };
     return { manifest, catalogs, allowed, calls, handle };

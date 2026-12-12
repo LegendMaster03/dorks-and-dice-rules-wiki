@@ -197,6 +197,7 @@ export function installWikiExperience(app) {
         while (names.size > 64) names.delete(names.keys().next().value);
     };
     app.rememberNativeReference = (context, rule) => {
+        if (context.rulesetId === DEFAULT_RULESET_ID && rule.kind === "trait") return;
         if (app.rulesContext !== context && (app.rulesContext?.rulesetId !== context.rulesetId ||
             app.rulesContext?.fingerprint !== context.fingerprint)) return;
         const key = referenceKey(context.rulesetId, rule.id);
@@ -212,7 +213,11 @@ export function installWikiExperience(app) {
             const key = snapshotKey(context, entry.id);
             try {
                 const names = namesFor(reader);
-                if (!names.has(key)) rememberName(reader, key, (await reader.resolve(entry.id)).rule.name);
+                if (!names.has(key)) {
+                    const { rule } = await reader.resolve(entry.id);
+                    if (context.rulesetId === DEFAULT_RULESET_ID && rule.kind === "trait") return null;
+                    rememberName(reader, key, rule.name);
+                }
                 if (reader !== app.rulesetReader || !names.has(key)) return null;
                 return { id: entry.id, name: names.get(key) };
             } catch { return null; }

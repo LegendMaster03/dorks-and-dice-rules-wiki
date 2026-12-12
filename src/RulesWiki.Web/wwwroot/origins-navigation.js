@@ -22,7 +22,7 @@ export const CONSTRUCT_SECTIONS = [
 const views = new Map(ORIGIN_GROUPS.flatMap(group => group.views));
 const sections = new Set(CONSTRUCT_SECTIONS.map(row => row[0]));
 const originBase = catalogRoute(DEFAULT_RULESET_ID) + "/origins";
-export const ORIGIN_KINDS = new Set(["species", "ancestry", "subspecies", "origin-trait",
+export const ORIGIN_KINDS = new Set(["species", "ancestry", "subspecies", "trait",
     "upbringing", "background", ...CONSTRUCT_SECTIONS.map(row => row[2])]);
 
 export function originsEnabled(reader) {
@@ -51,7 +51,7 @@ export function parseOriginsRoute(path) {
 /** Use authoritative kind (never infer it from a display name or ID prefix). */
 export function originWorkspaceForRule(rule) {
     if (rule.kind === "species" || rule.kind === "ancestry" || rule.kind === "subspecies") return ["species-and-ancestries", null];
-    if (rule.kind === "origin-trait") return ["characteristics", null];
+    if (rule.kind === "trait") return ["characteristics", null];
     if (rule.kind === "upbringing") return ["upbringings", null];
     if (rule.kind === "background") return ["backgrounds", null];
     const component = CONSTRUCT_SECTIONS.find(row => row[2] === rule.kind);
@@ -243,11 +243,13 @@ async function renderFallback(input) {
     // renderer. Parent labels come only from the authoritative family projection.
     const kinds = [...new Set(rows.map(row => row.kind))];
     const categories = el("nav", { className: "wiki-origins-sections", ariaLabel: "Native reference categories" });
-    for (const type of kinds) categories.append(link("Browse " + type, hrefForCategory(type)));
+    for (const type of kinds) if (type !== "trait") categories.append(link("Browse " + type, hrefForCategory(type)));
     body.append(categories);
     const list = el("ul", { className: "wiki-origins-records" });
     for (const row of rows) {
-        const item = el("li", {}, link(row.name, hrefForRule(row.id, row.kind)));
+        const item = el("li", {}, link(row.name, row.kind === "trait"
+            ? hrefForRule(row.id) + "?originUsage=characteristic" : hrefForRule(row.id, row.kind)));
+        if (row.kind === "trait") item.append(el("span", {className:"wiki-muted", text:" — " + row.characteristicFamilies.join(" / ")}));
         if (row.parentId && byId.has(row.parentId)) item.append(el("span", { className: "wiki-muted", text: " — Parent: " + byId.get(row.parentId).name }));
         if (row.selectable === false) item.append(el("span", { className: "wiki-muted", text: " — Not independently selectable" }));
         const status = row.rulesStatus ?? row.status;

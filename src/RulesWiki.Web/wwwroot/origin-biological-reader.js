@@ -2,6 +2,8 @@
 import { DEFAULT_RULESET_ID, assertSnapshot, nativeRuleIdentity, snapshotKey } from "./rules-context.js";
 import { renderStructuredContent, renderStructuredReference, renderNativeAttribution } from "./native-presentation.js";
 
+import { traitDescription, traitMechanicalEvidence } from "./trait-description-presentation.js";
+
 const kinds = new Set(["species", "ancestry"]);
 const text = value => String(value ?? "Unresolved");
 const label = key => key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, x => x.toUpperCase());
@@ -206,8 +208,16 @@ function offerTable(offers, model, input, fixed = false) {
             body.append(format(value, input));
         }
         else {
+            const prose = traitDescription(offer.descriptionPresentation, offer.offeredValue?.description);
+            if (prose) body.append(node("p", prose));
+            const alternate = traitDescription(offer.alternateStrikeModeDescriptionPresentation,
+                offer.offeredValue?.alternateStrikeMode?.description);
+            if (alternate) body.append(node("p", alternate));
             for (const key of ["offeredValue", "authoredParameters", "requiredChoices", "unresolvedEvidence", "sourceRestriction"])
-                if (offer[key] != null) body.append(node("h5", label(key)), format(offer[key], input));
+                if (offer[key] != null) {
+                    if (key === "offeredValue") body.append(disclosure("Authored offer evidence", format(traitMechanicalEvidence(offer[key]), input)));
+                    else body.append(node("h5", label(key)), format(offer[key], input));
+                }
         }
         list.append(title, body);
     }
@@ -251,21 +261,31 @@ export function renderBiologicalDetail(model, input) {
             item.dataset.occurrenceKey = occurrence.occurrenceKey;
             const heading = node("h5");
             const name = trait.name ?? occurrence.localId ?? "Characteristic";
-            heading.append(occurrence.canonicalTraitId
-                ? renderStructuredReference(occurrence.canonicalTraitId, input, name)
-                : node("span", name + " (inline source definition)"));
-            item.append(heading, node("p", row.name + (occurrence.inherited ? " — Inherited reference occurrence" : " — Own authored occurrence")));
-            if (occurrence.canonicalTraitId && heading.firstChild?.tagName === "A") {
-                const configured = renderStructuredReference(occurrence.canonicalTraitId, input, "Read this source occurrence");
+            // A biological occurrence is a contextual reference, not a link to
+            // an unconfigured shared mechanical definition.
+            if (occurrence.canonicalTraitId) {
+                const configured = renderStructuredReference(occurrence.canonicalTraitId, input, name);
                 if (configured.tagName === "A") {
                     configured.href += "?" + new URLSearchParams({
-                        originSelected: selected.id, originSource: row.id, originPath: occurrence.path, category: "origin-trait"
+                        originSelected: selected.id, originSource: row.id, originPath: occurrence.path
                     }).toString();
-                    item.append(configured);
                 }
+                heading.append(configured);
+            } else {
+                heading.append(node("span", name + " (inline source definition)"));
             }
-            const { reviewNotes, ...content } = trait;
-            item.append(format(content, input));
+            item.append(heading, node("p", row.name + (occurrence.inherited ? " — Inherited reference occurrence" : " — Own authored occurrence")));
+            const { reviewNotes, description, alternateStrikeMode } = trait;
+            const {reviewNotes:notes,...evidence}=traitMechanicalEvidence(trait);
+            const descriptions = occurrence.bindings.length ? occurrence.bindings : [occurrence];
+            for (const presentation of descriptions) {
+                const prose = traitDescription(presentation.descriptionPresentation, description);
+                if (prose) item.append(node("p", prose));
+                const alternate = traitDescription(presentation.alternateStrikeModeDescriptionPresentation,
+                    alternateStrikeMode?.description);
+                if (alternate) item.append(node("p", alternate));
+            }
+            item.append(disclosure("Authored mechanical evidence", format(evidence, input)));
             if (occurrence.bindings.length) item.append(disclosure("Configured source bindings", offerTable(occurrence.bindings, model, input)));
             if (reviewNotes != null) item.append(disclosure("Historical review notes (not rules)", format(reviewNotes, input)));
             block.append(item);

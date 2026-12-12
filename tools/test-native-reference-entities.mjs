@@ -136,7 +136,7 @@ const human = show(modern, "species.human", "reference.imported-origin");
 assert.match(human.textContent, /Skillful/);
 assert.match(human.textContent, /Skill proficiencies/);
 const humanNative = show(first, "species.human", "reference.native-origin");
-assert.ok(scopedLink(humanNative, first, "trait.skillful"));
+assert.ok(!scopedLink(humanNative, first, "trait.skillful"));
 assert.equal(summary(humanNative, "Walking speed"), "30 ft.");
 assert.doesNotMatch(humanNative.textContent, /Origin typeRace/);
 show(old, "race.dragonborn", "reference.imported-origin");
@@ -150,7 +150,7 @@ assert.ok(scopedLink(nativeAcolyte, first, "skill.insight"));
 const drow = show(first, "ancestry.elf.drow", "reference.native-origin");
 assert.ok(scopedLink(drow, first, "species.elf"));
 assert.ok(scopedLink(drow, first, "upbringing.elf.drow"));
-show(first, "trait.skillful", "reference.native-origin");
+// Generic trait definitions no longer have a standalone first-party renderer.
 show(first, "upbringing.aristocratic", "reference.native-origin");
 show(first, "construct-design.reinforced-frame", "reference.native-origin");
 const originRules = show(first, "rule.species-subspecies-upbringing", "reference.origin-rule");
@@ -250,6 +250,15 @@ assert.ok(!scopedLink(safe, old, "item.foreign-fixture"));
 assert.ok(![...safe.querySelectorAll("a")].some(a => a.getAttribute("href").startsWith("javascript:")));
 const unbound = registry.render(makeInput(old, injected, false).input);
 assert.equal(unbound.querySelector(".native-reference-links a"), null);
+// Internal first-party definitions remain available to contextual readers,
+// but must never use the direct generic detail renderer.
+const internalTrait = { id: "trait.internal-fixture", name: "Internal trait fixture", kind: "trait", description: "Unpopulated template." };
+const internalInput = makeInput(first, internalTrait);
+assert.throws(() => renderNativeDetail(main, internalInput.envelope, () => {}, null,
+    { reader: internalInput.reader }), /within their source references/);
+const foreignTrait = makeInput(modern, internalTrait);
+assert.equal(renderNativeDetail(main, foreignTrait.envelope, () => {}, null, { reader: foreignTrait.reader }), true);
+assert.match(main.textContent, /Internal trait fixture/);
 const unknown = { id: "unrecognized.fixture", name: "Unknown", kind: "unrecognized", data: { detail: "Kept" } };
 const unknownInput = makeInput(modern, unknown).input;
 assert.equal(registry.select(unknownInput).id, "generic");
@@ -257,3 +266,34 @@ assert.match(registry.render(unknownInput).textContent, /Kept/);
 const mismatched = makeInput(old, { ...sparse, kind: "skill" }, true, "spell").input;
 assert.equal(registry.select(mismatched).id, "generic");
 console.log("Native entity renderer checks passed (" + count + " actual fixture presentations; synthetic edge cases separate).");
+
+const equipmentFixture = JSON.parse(fs.readFileSync(new URL("./fixtures/generalized-equipment-usage.json",import.meta.url),"utf8"));
+assert.equal(equipmentFixture.coreCommit,"f146f9df543c4f318fff8d722afb6bc69394cb78");
+const equipmentRecords = new Map(equipmentFixture.sourceFiles.flatMap(f=>f.records).map(r=>[r.id,r]));
+const equipmentContext = createRulesContext({rulesetId:first,fingerprint:"synthetic-equipment-transport"});
+const equipmentEnvelope = record=>({ ...equipmentContext, rule:{id:record.id,name:record.name,kind:record.kind,definition:record}});
+const equipmentReader = createRulesetReader({getNativeRule:async(r,id)=>{
+    assert.equal(r,first); assert.ok(equipmentRecords.has(id));
+    return equipmentEnvelope(equipmentRecords.get(id));
+}},equipmentContext);
+for(const ownerId of ["equipment.weapon.handaxe","equipment.group.weapon.family.crossbow"]){
+    const owner=equipmentRecords.get(ownerId);
+    const view=registry.render(createPresentationInput(equipmentContext,equipmentEnvelope(owner),equipmentReader));
+    for(const [index,grant] of owner.traitGrants.entries()){
+        const url="/rulesets/"+first+"/rules/"+grant.traitId+"?"+new URLSearchParams({equipmentSource:ownerId,equipmentGrant:String(index)});
+        assert.ok([...view.querySelectorAll("a")].some(a=>a.getAttribute("href")===url),url);
+        const trait=equipmentRecords.get(grant.traitId);
+        const envelope=equipmentEnvelope(trait);
+        // Synthetic presentation sidecar tests selection/transport, not template evaluation.
+        if(trait.id==="trait.equipment.hamstring") envelope.descriptionPresentation={
+            validTemplate:true,isResolved:true,unresolvedPaths:[],text:"Core-populated Hamstring description."};
+        const input=createPresentationInput(equipmentContext,envelope,equipmentReader,{equipmentUsage:{sourceId:ownerId,index}});
+        const result=await registry.render(input);
+        assert.match(result.textContent,trait.traitCategory==="equipment-mastery"?/Equipment Mastery/:/Equipment property/);
+        assert.ok(scopedLink(result,first,ownerId));
+        if(grant.requiredTrainingLevel!=null) assert.match(result.textContent,new RegExp("Required Training Level\\s*"+grant.requiredTrainingLevel,"i"));
+        if(trait.id==="trait.equipment.hamstring") assert.match(result.textContent,/Core-populated Hamstring description/);
+        await assert.rejects(registry.render(createPresentationInput(equipmentContext,envelope,equipmentReader,{equipmentUsage:{sourceId:ownerId,index:owner.traitGrants.length}})),/not present/);
+    }
+}
+console.log("Final Core authored equipment property and Mastery usage: owner, direct grant, exact index and descriptive sidecar checks passed.");

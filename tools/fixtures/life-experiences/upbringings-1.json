@@ -1,9 +1,9 @@
 {
-  "coreCommit": "0baa466b7fc8f55e5d675b886f76e95f9a4b551f",
+  "coreCommit": "f146f9df543c4f318fff8d722afb6bc69394cb78",
   "records": [
     {
       "path": "data/rulesets/first-party-001/native/upbringings/aristocratic.json",
-      "blobSha": "fcbb352d2fbe7871c65853f640e9d4eab778b671",
+      "blobSha": "37413c591728b6789ae59062ead78e3e9f2fd9c0",
       "record": {
         "id": "upbringing.aristocratic",
         "name": "Aristocratic Upbringing",
@@ -38,7 +38,7 @@
             "name": "Aristocratic Competency",
             "grantType": "benefit-choice",
             "choiceCount": 1,
-            "description": "Choose exactly one training benefit: one particular type of gaming set, or the native Calligraphy, Painting, or Cooking Competency. These choices reflect practices learned in your formative community and do not include equipment ownership or several unrelated training benefits.",
+            "description": "Choose exactly one training benefit: one particular type of gaming set, or the native Inscription or Cooking Competency. These choices reflect practices learned in your formative community and do not include equipment ownership or several unrelated training benefits.",
             "options": [
               {
                 "id": "gaming-set",
@@ -52,7 +52,7 @@
                     "qualificationCategory": "tool"
                   }
                 ],
-                "equipmentProficiencyGrants": {
+                "equipmentTrainingGrants": {
                   "choices": [
                     {
                       "id": "aristocratic-gaming-set",
@@ -66,31 +66,16 @@
                 }
               },
               {
-                "id": "calligraphy",
-                "name": "Calligraphy Training",
+                "id": "inscription",
+                "name": "Inscription Training",
                 "benefits": [
                   {
                     "grantType": "competency-training",
-                    "competency": "competency.calligraphy",
-                    "description": "Gain training in the native Calligraphy Competency, associated with Calligrapher's Supplies. The equipment association grants neither ownership nor a second equipment proficiency.",
+                    "competency": "competency.inscription",
+                    "description": "Gain one level in the native Inscription Competency, associated with Inscription Tools. The equipment association grants neither ownership nor a second equipment proficiency.",
                     "competencyTraining": {
-                      "ranks": 0,
-                      "proficient": true
-                    }
-                  }
-                ]
-              },
-              {
-                "id": "painting",
-                "name": "Painting Training",
-                "benefits": [
-                  {
-                    "grantType": "competency-training",
-                    "competency": "competency.painting",
-                    "description": "Gain training in the native Painting Competency, associated with Painter's Supplies. The equipment association grants neither ownership nor a second equipment proficiency.",
-                    "competencyTraining": {
-                      "ranks": 0,
-                      "proficient": true
+                      "ranks": 1,
+                      "proficient": false
                     }
                   }
                 ]
@@ -102,10 +87,10 @@
                   {
                     "grantType": "competency-training",
                     "competency": "competency.cooking",
-                    "description": "Gain training in the native Cooking Competency, associated with Cook's Utensils. The equipment association grants neither ownership nor a second equipment proficiency.",
+                    "description": "Gain one level in the native Cooking Competency, associated with Cook's Utensils. The equipment association grants neither ownership nor a second equipment proficiency.",
                     "competencyTraining": {
-                      "ranks": 0,
-                      "proficient": true
+                      "ranks": 1,
+                      "proficient": false
                     }
                   }
                 ]
@@ -122,21 +107,22 @@
         "reviewNotes": [
           "Approved independent Aristocratic Upbringing, representing formative exposure to aristocratic household and community practices; a character does not need noble parents, personal status, wealth, or the Noble Background.",
           "One learned language used in the formative household or social setting; Common is eligible when used there, but not automatically required or inherited from Species.",
-          "Provisional initial balance baseline approved by owner after corpus review: choose exactly one Skill from History, Insight, Persuasion, Deception, or Performance, plus one training benefit from a specific Gaming Set equipment proficiency or Calligraphy, Painting, or Cooking Competency. Counts may be revisited in a broader balance pass.",
-          "The mixed proficiency choice uses one outer benefit-choice with four alternatives. Choosing a gaming set triggers one nested gaming-set category selection; choosing Calligraphy, Painting, or Cooking grants only that existing Competency.",
-          "Calligraphy, Painting, and Cooking are native Competencies with independently represented ranks and proficiency; the Gaming Set alternative is a distinct, binary equipment proficiency. Associated tools do not create extra training grants. Review the alternative outcomes together for balance.",
+          "Provisional initial balance baseline approved by owner after corpus review: choose exactly one Skill from History, Insight, Persuasion, Deception, or Performance, plus one training benefit from a specific Gaming Set equipment proficiency or Inscription or Cooking Competency. Counts may be revisited in a broader balance pass.",
+          "The mixed training choice uses one outer benefit-choice with three alternatives. Choosing a gaming set triggers one nested gaming-set category selection; choosing Inscription or Cooking grants only that existing Competency.",
+          "Inscription and Cooking are native Competencies with level-only progression; the Gaming Set alternative is a distinct, binary equipment proficiency. Associated tools do not create extra training grants. Review the alternative outcomes together for balance.",
           "Aristocratic Protocol grants reliable knowledge of ordinary protocol in aristocratic settings familiar to the character without an ordinary check solely to recall it. Unknown, secret, or foreign customs remain subject to normal adjudication.",
           "Aristocratic Protocol does not grant social admission, authority, noble status, an audience, property, wealth, or the Noble Background's Position of Privilege.",
           "No Upbringing startingEquipment package, fixed ability increases, Origin feat, household servants, instrument or kit items, or additional Background grants are provided.",
           "Aristocratic Upbringing and Noble Background may be selected together without implying one from the other. Overlapping Skills, languages, or Gaming Set training await the single corpus-wide duplicate-grant policy.",
           "Native mixed-benefit choice execution, Skill/Competency and language projection, parent/default selection, and cross-Species combinations remain deferred to common implementation.",
-          "The chosen Calligraphy, Painting, or Cooking Competency grants proficiency and no ranks. The Gaming Set alternative grants only its selected equipment qualification."
+          "The chosen Inscription or Cooking Competency gains one level. The Gaming Set alternative grants only its selected equipment qualification.",
+          "The Competency audit retires Painting; its former artistic training alternative is deferred to the Bard/Perform review. No new Skill or training effect is inferred."
         ]
       }
     },
     {
       "path": "data/rulesets/first-party-001/native/upbringings/dwarf/general.json",
-      "blobSha": "1145b3d7104a0c18795e3346fba027b671d835bc",
+      "blobSha": "7434eb930689b3d06b13ca23173d0776c4f6d236",
       "record": {
         "id": "upbringing.dwarf.general",
         "name": "General Dwarf Upbringing",
@@ -162,7 +148,7 @@
           },
           {
             "id": "crafting-tradition",
-            "description": "Choose one native crafting Competency and gain proficiency in it.",
+            "description": "Choose one native crafting Competency and increase its level by one.",
             "chooseOne": [
               "competency.smithing",
               "competency.brewing",
@@ -171,8 +157,8 @@
             "grantType": "competency-training",
             "choiceCount": 1,
             "competencyTraining": {
-              "ranks": 0,
-              "proficient": true
+              "ranks": 1,
+              "proficient": false
             }
           }
         ]
@@ -180,7 +166,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/upbringings/elf/drow.json",
-      "blobSha": "020f85acdffab12735aa2731ced8990d96fb670c",
+      "blobSha": "2c7f67ebf1861749c9e43b5b9800941db7e69e15",
       "record": {
         "id": "upbringing.elf.drow",
         "name": "Drow Upbringing",
@@ -195,14 +181,23 @@
           },
           {
             "id": "subterranean-survival",
-            "description": "Gain +2 to Survival checks for underground navigation, tracking, foraging and identifying subterranean hazards. The activity must qualify, not merely the location.",
+            "description": "Gain +2 to Survival checks for underground navigation, foraging and identifying subterranean hazards. The activity must qualify, not merely the location.",
             "skill": "skill.survival",
             "bonus": 2,
             "scope": [
               "underground-navigation",
-              "underground-tracking",
               "underground-foraging",
               "subterranean-hazards"
+            ],
+            "stacksWithTraining": true
+          },
+          {
+            "id": "subterranean-tracking",
+            "description": "Gain +2 to Tracking checks for underground tracking. The activity must qualify, not merely the location.",
+            "skill": "skill.tracking",
+            "bonus": 2,
+            "scope": [
+              "underground-tracking"
             ],
             "stacksWithTraining": true
           }
@@ -212,7 +207,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/upbringings/elf/general.json",
-      "blobSha": "262779f03d74138a859deb468b879a67d779d3a8",
+      "blobSha": "8670897dcb26dee8b6022a42b067d61de7e46033",
       "record": {
         "id": "upbringing.elf.general",
         "name": "General Elf Upbringing",
@@ -231,7 +226,8 @@
             "chooseOne": [
               "skill.insight",
               "skill.perception",
-              "skill.survival"
+              "skill.survival",
+              "skill.tracking"
             ],
             "grantType": "skill-training",
             "choiceCount": 1
@@ -244,7 +240,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/upbringings/elf/high.json",
-      "blobSha": "6998872a22f59461368ff923b0e8636f5ad3da4f",
+      "blobSha": "f99c287157f7ec750d6a00f351ed41591d89c605",
       "record": {
         "id": "upbringing.elf.high",
         "name": "High Elf Upbringing",
@@ -265,7 +261,7 @@
           }
         ],
         "parent": "upbringing.elf.general",
-        "equipmentProficiencyGrants": {
+        "equipmentTrainingGrants": {
           "fixed": [
             {
               "id": "traditional-weapons-longsword",
@@ -289,7 +285,7 @@
     },
     {
       "path": "data/rulesets/first-party-001/native/upbringings/elf/wood.json",
-      "blobSha": "89583e57d0038307ee468befd795ce288ba1f6e4",
+      "blobSha": "d0fb7fea351114126ffb6051fa5b92bed4d01731",
       "record": {
         "id": "upbringing.elf.wood",
         "name": "Wood Elf Upbringing",
@@ -305,20 +301,29 @@
           },
           {
             "id": "woodland-fieldcraft",
-            "description": "Gain +2 to Survival checks for forest navigation, tracking, foraging and identifying natural woodland hazards. The activity must qualify, not merely the location.",
+            "description": "Gain +2 to Survival checks for forest navigation, foraging and identifying natural woodland hazards. The activity must qualify, not merely the location.",
             "skill": "skill.survival",
             "bonus": 2,
             "scope": [
               "forest-navigation",
-              "forest-tracking",
               "forest-foraging",
               "natural-woodland-hazards"
+            ],
+            "stacksWithTraining": true
+          },
+          {
+            "id": "woodland-tracking",
+            "description": "Gain +2 to Tracking checks for forest tracking. The activity must qualify, not merely the location.",
+            "skill": "skill.tracking",
+            "bonus": 2,
+            "scope": [
+              "forest-tracking"
             ],
             "stacksWithTraining": true
           }
         ],
         "parent": "upbringing.elf.general",
-        "equipmentProficiencyGrants": {
+        "equipmentTrainingGrants": {
           "fixed": [
             {
               "id": "woodland-archery-shortbow",

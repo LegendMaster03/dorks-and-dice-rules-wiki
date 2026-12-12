@@ -13,20 +13,13 @@ import { registerOriginCharacteristicRenderer, renderOriginCharacteristic, readC
 const dom = new JSDOM("<main></main>",{url:"https://wiki.example.test/"});
 for(const k of ["window","document","Node","NodeFilter","Element","HTMLElement","Event"]) globalThis[k]=dom.window[k];
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/origin-characteristic/records.json",import.meta.url)));
-assert.equal(fixture.sourceRevision,"0baa466b7fc8f55e5d675b886f76e95f9a4b551f");
+assert.equal(fixture.sourceRevision,"f146f9df543c4f318fff8d722afb6bc69394cb78");
 const records = new Map(fixture.fixtures.flatMap(f => (Array.isArray(f.record)?f.record:[f.record]).map(r=>[r.id,r])));
 for(const f of fixture.fixtures) {
     assert.match(f.blobSha,/^[0-9a-f]{40}$/);
     assert.ok(f.path.startsWith("data/rulesets/first-party-001/native/"));
 }
-const packDir = new URL("./fixtures/origin-reference/",import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL("manifest.json",packDir)));
-const actual = {};
-for(const [name,digest] of [["responses.json.gz","responsePackSha256"],["hierarchies.json.gz","hierarchyPackSha256"],["construct-characteristic-hierarchies.json.gz","constructCharacteristicHierarchyPackSha256"]]){
-    const bytes=readFileSync(new URL(name,packDir));
-    assert.equal(createHash("sha256").update(bytes).digest("hex"),manifest[digest]);
-    Object.assign(actual,JSON.parse(gunzipSync(bytes)));
-}
+import {manifest,captures as actual} from "./origin-reference-fixtures.mjs";
 const context = createRulesContext({rulesetId:manifest.rulesetId,fingerprint:manifest.fingerprint});
 const descriptor = {id:context.rulesetId,fingerprint:context.fingerprint,capabilities:{read:true,originReferenceContractVersion:1}};
 const calls=[];
@@ -43,16 +36,17 @@ const reverseStub = id => {
 };
 function makeReader({reverse=reverseStub,source=id=>captured("source-",id),ctx=context,desc=descriptor}={}) {
     return createRulesetReader({
+        getNativeOriginHierarchy:async()=>captured("hierarchy-","characteristics"),
         getNativeOriginTraitSources:async (r,f,id)=>{calls.push(["reverse",r,f,id]);return reverse(id);},
         getNativeOriginSource:async(r,f,id)=>{calls.push(["source",r,f,id]);return source(id);},
         searchNativeRules:async()=>{throw Error("Unexpected catalog crawl");},
         getNativeRule:async()=>{throw Error("Unexpected entity fan-out");}
     },ctx,desc);
 }
-function inputFor(id,{record=records.get(id),reader=makeReader(),ctx=context,lifecycle=null}={}) {
+function inputFor(id,{record=records.get(id),reader=makeReader(),ctx=context,lifecycle=null,occurrence={context:ctx,canonicalTraitId:id,indexOnly:true}}={}) {
     assert.ok(record,id);
     return createPresentationInput(ctx,{rulesetId:ctx.rulesetId,fingerprint:ctx.fingerprint,
-        rule:{id,name:record.name,kind:record.kind,definition:record}},reader,{lifecycle});
+        rule:{id,name:record.name,kind:record.kind,definition:record}},reader,{lifecycle,originOccurrence:occurrence});
 }
 const registry=createNativeRendererRegistry();
 registerNativeRenderers(registry);
@@ -61,7 +55,7 @@ async function show(id,options={}) {
     const input=inputFor(id,options);
     const before=JSON.stringify(input.record);
     assert.equal(registry.select(input).id,"origins.characteristic");
-    const root=await renderOriginCharacteristic(input,{occurrence:options.occurrence});
+    const root=await renderOriginCharacteristic(input,{occurrence:input.originOccurrence});
     assert.equal(JSON.stringify(input.record),before);
     assert.equal(root.querySelector("script, img[onerror], [onclick], input, button"),null);
     assert.match(root.textContent,/Reference only/);
@@ -76,8 +70,8 @@ assert.equal(breath.querySelector("code").textContent,"8 + proficiency-bonus + c
 assert.deepEqual([...breath.querySelectorAll("tbody tr")].map(r=>[...r.cells].map(c=>c.textContent)),[
     ["1","1d10"],["5","2d10"],["11","3d10"],["17","4d10"]]);
 match(breath,/Dexterity/i); match(breath,/half damage/i); match(breath,/long rest/i);
-match(breath,/one complete action, damage progression, save, and use pool/i);
-match(breath,/Source-bound parameters are unresolved/);
+assert.doesNotMatch(breath.textContent,/\{area\.shape\}/);
+match(breath,/unresolved/i);
 assert.equal(section(breath,"Configured source occurrence"),undefined);
 const redRequest={context,canonicalTraitId:"trait.breath-weapon",selectedSourceId:"ancestry.dragonborn.red",
     sourceId:"species.dragonborn",path:"/traits/2"};
@@ -85,7 +79,8 @@ let before=calls.length;
 const red=await show("trait.breath-weapon",{occurrence:redRequest});
 assert.deepEqual(calls.slice(before).map(c=>c[0]),["reverse","source"]);
 const redConfig=section(red,"Configured source occurrence");
-assert.ok(redConfig.compareDocumentPosition(section(red,"Canonical rules")) & Node.DOCUMENT_POSITION_FOLLOWING);
+match(redConfig,/Targets in the configured line \(30 feet in length\)/);
+assert.doesNotMatch(redConfig.textContent,/\{area\.shape\}|\{damage\.type\}/);
 match(redConfig,/fire/i); match(redConfig,/30 ft\./); match(redConfig,/5 ft\./); match(redConfig,/Inherited source occurrence/);
 assert.ok(qualified(red,"ancestry.dragonborn.red")); assert.ok(qualified(red,"species.dragonborn"));
 const root=await show("trait.breath-weapon",{occurrence:{...redRequest,selectedSourceId:"species.dragonborn"}});
@@ -100,7 +95,7 @@ match(tremor,/10 min\./); match(tremor,/bonus action/i); assert.doesNotMatch(tre
 function tremorProjection(id){
     const authored=records.get(id);
     const index=authored.traits.findIndex(x=>x.traitId==="trait.stonebound-tremorsense");
-    const sourcePath="/traits/"+index, trait=records.get("trait.stonebound-tremorsense").trait;
+    const sourcePath="/traits/"+index, trait={...records.get("trait.stonebound-tremorsense"),id:"stonebound-tremorsense"};
     const expanded=structuredClone(authored);
     expanded.traits=authored.traits.map((x,i)=>i===index?trait:{...x,id:x.id??x.traitId});
     // This test intentionally isolates exact occurrence validation from full lineage transport;
@@ -123,13 +118,13 @@ for(const [id,expectEarth] of [["species.dwarf",false],["ancestry.gnome.rock",tr
 const determination=await show("trait.human-determination");
 match(determination,/before roll/i);match(determination,/short or long rest/i);match(determination,/Stacks with existing advantageNo/i);
 match(await show("trait.level-based-vitality"),/Maximum HP per character level1/);
-match(await show("trait.adaptable-learning"),/Additional ranks at character level14/i);
+match(await show("trait.adaptable-learning"),/former Skill rank advancement benefit is retired/i);
 const darkness=await show("trait.darkness");
 match(darkness,/Character level5/);match(darkness,/Free uses1/);match(darkness,/Slot castingYes/i);
-match(darkness,/spellcasting ability/i);
+assert.doesNotMatch(darkness.textContent,/spellcasting ability/i); // belongs to a verified owning occurrence, not the canonical definition
 const trickster=await show("trait.natural-trickster");
 match(trickster,/disguise-self/);match(trickster,/Slot castingNo/i);
-match(await show("trait.arcane-cantrip"),/after long rest/i);
+match(await show("trait.arcane-cantrip"),/after (each )?long rest/i);
 match(await show("trait.versatile"),/Choice count1/i);
 match(await show("trait.damage-type-resistance"),/50%/);
 match(await show("trait.born-of-ice"),/Required character level4/i);
@@ -140,10 +135,10 @@ match(construct,/Construct operational characteristic/);match(construct,/startin
 assert.ok(qualified(construct,"construct-component.locomotion-unit"));
 assert.equal(section(construct,"Source relationships").textContent.includes("Biological source occurrences"),false);
 const synthetic=structuredClone(records.get("trait.breath-weapon"));
-synthetic.trait.unrecognized={newShape:[0,false,"<img onerror=alert(1)>"]};
-synthetic.trait.requiresTraitDefinitionId="invalid id";
+synthetic.unrecognized={newShape:[0,false,"<img onerror=alert(1)>"]};
+synthetic.requiresTraitDefinitionId="invalid id";
 synthetic.reviewNotes=["Historical text"];
-synthetic.trait.choices=[{required:true,selection:null}];
+synthetic.choices=[{required:true,selection:null}];
 const unknown=await show(synthetic.id,{record:synthetic});
 match(unknown,/New shape/i);match(unknown,/Historical review notes/);match(unknown,/invalid id/);
 assert.ok(![...unknown.querySelectorAll("a")].some(a=>a.textContent==="invalid id"));
@@ -155,7 +150,7 @@ const malformed=makeReader({reverse:id=>envelope({traitId:id,complete:true,sourc
 await assert.rejects(renderOriginCharacteristic(inputFor("trait.breath-weapon",{reader:malformed})),/projection/);
 before=calls.length;
 const old=makeReader({desc:{...descriptor,capabilities:{read:true}}});
-match(await show("trait.breath-weapon",{reader:old}),/Source relationship reference unavailable/);
+await assert.rejects(renderOriginCharacteristic(inputFor("trait.breath-weapon",{reader:old})),/usage reference unavailable/);
 assert.equal(calls.length,before);
 for(const system of ["dnd-5e","dnd-5-5e","fate-condensed"]){
     const ctx=createRulesContext({rulesetId:system,fingerprint:"foreign"});

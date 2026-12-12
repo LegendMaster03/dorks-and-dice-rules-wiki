@@ -78,6 +78,8 @@ try {
     await wait(() => root.querySelector(".rules-core-library-detail .wiki-context-back"), "history forward to detail");
     ribbonButton("Wiki home").click();
     await wait(() => root.querySelector('.wiki-recent a[href$="/rules/ancestry.dragonborn.red"]'), "qualified recent history");
+    assert.equal(root.querySelector('.wiki-recent a[href$="/rules/trait.breath-weapon"]'), null,
+        "A configured characteristic must not reappear as a bare definition in recent history");
     navigate(root.querySelector('.wiki-recent a[href$="/rules/ancestry.dragonborn.red"]').getAttribute("href"));
     await wait(() => root.querySelector(".rules-core-library-detail .wiki-context-back"), "recent detail return");
 
