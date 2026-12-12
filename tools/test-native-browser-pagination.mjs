@@ -37,12 +37,16 @@ const api = installWikiReferenceApi({
         if (name === "getNativeRule") return { rulesetId: id, fingerprint,
             rule: records.find(r => r.id === filters) };
         assert.equal(name, "searchNativeRules");
-        const matching = records.filter(r => (!filters.category || filters.category.toLowerCase() === r.kind.toLowerCase()) &&
+        // Private Wiki reference search contract at Core a43c9734278ce40d21de62ef17d7737721dd13ac:
+        // first-party internal traits are excluded before search, count, facets and pagination.
+        // Exact-ID resolution above still accepts contextual reads.
+        const visible = id === "first-party-001" ? records.filter(r => r.kind !== "trait") : records;
+        const matching = visible.filter(r => (!filters.category || filters.category.toLowerCase() === r.kind.toLowerCase()) &&
             (!filters.q || (r.id + " " + r.name).toLowerCase().includes(filters.q.toLowerCase())));
-        const categories = [...new Set(records.map(r => r.kind))];
+        const categories = [...new Set(visible.map(r => r.kind))];
         return { rulesetId: id, fingerprint, total: matching.length,
             offset: filters.offset, limit: filters.limit,
-            categoryFacets: categories.map(kind => ({ kind, count: records.filter(r => r.kind === kind).length })),
+            categoryFacets: categories.map(kind => ({ kind, count: visible.filter(r => r.kind === kind).length })),
             rules: matching.slice(filters.offset, filters.offset + filters.limit).map(({id, name, kind}) => ({id, name, kind})) };
     }
 });
@@ -77,8 +81,32 @@ for (const id of catalogs.keys()) {
 }
 assert.equal(warlocks.size, 3);
 const first = await open("first-party-001");
-const before = calls.length;
 const many = catalogs.get("first-party-001");
+// Synthetic internal records are deliberately interleaved with visible records.
+const internal = {id: "trait.fixture.internal", name: "Internal fixture", kind: "trait", definition: {}};
+many.splice(1, 0, internal);
+const expected = many.filter(r => r.kind !== "trait");
+const beforeBoundary = calls.length;
+const boundary = await readNativeCatalogPage(first, {limit: 2, offset: 0});
+assert.equal(calls.length - beforeBoundary, 1, "consumer retains bounded server pagination");
+assert.deepEqual(boundary.rules.map(r => r.nativeId), expected.slice(0, 2).map(r => r.id));
+assert.equal(boundary.totalCount, expected.length);
+assert.ok(!boundary.entityTypeFacets.some(f => f.entityType === "trait"));
+const category = await readNativeCatalogPage(first, {entityType: "trait", limit: 2});
+assert.equal(category.totalCount, 0);
+assert.deepEqual(category.rules, []);
+const query = await readNativeCatalogPage(first, {query: internal.id, limit: 2});
+assert.equal(query.totalCount, 0);
+assert.deepEqual(query.rules, []);
+assert.equal((await first.resolve(internal.id)).rule.id, internal.id, "contextual ID reads remain available");
+// Foreign rulesets retain their own categories, independent of first-party policy.
+const foreign = await open("dnd-5e");
+catalogs.get("dnd-5e").push(internal);
+const foreignPage = await readNativeCatalogPage(foreign, {entityType: "trait", limit: 2});
+assert.equal(foreignPage.totalCount, 1);
+assert.equal(foreignPage.rules[0].nativeId, internal.id);
+assert.ok(foreignPage.entityTypeFacets.some(f => f.entityType === "trait"));
+const before = calls.length;
 many.push(...Array.from({length: 1000}, (_, i) => ({id: "rule.scale-" + i, name: "Scale " + i, kind: "rule", definition: {}})));
 const large = await readNativeCatalogPage(first, { limit: 25 });
 assert.equal(large.rules.length, 25);
