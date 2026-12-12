@@ -215,7 +215,7 @@ function nativeEquipment(input) {
     for (const [index, grant] of r.traitGrants.entries()) {
         if (!validNativeId(grant.traitId)) continue;
         const link = renderStructuredReference(grant.traitId,input);
-        if (link.tagName === "A") link.href += "?" + new URLSearchParams({equipmentSource:input.rule.id,equipmentGrant:String(index)});
+        if (link.tagName === "A") link.setAttribute("href",link.getAttribute("href") + "?" + new URLSearchParams({equipmentSource:input.rule.id,equipmentGrant:String(index)}));
         section.append(element("p",{},link),content(input,Object.fromEntries(Object.entries(grant).filter(([key])=>key!=="traitId"))));
     }
     article.append(section);
