@@ -1,0 +1,60 @@
+name: Generalized trait / Exact Core reference contract
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reference-contract:
+    if: github.head_ref == 'feature/generalized-trait-consumer' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: LegendMaster03/dorks-and-dice-rules-core
+          ref: f146f9df543c4f318fff8d722afb6bc69394cb78
+          path: rules-core
+          persist-credentials: false
+      - name: Verify exact source revisions
+        run: |
+          set -euo pipefail
+          echo "WIKI_SOURCE_SHA=$(git rev-parse HEAD)"
+          echo "CORE_SOURCE_SHA=$(git -C rules-core rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha || github.sha }}"
+          test "$(git -C rules-core rev-parse HEAD)" = "f146f9df543c4f318fff8d722afb6bc69394cb78"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Capture actual authenticated Origin HTTP envelopes
+        env:
+          ORIGIN_REFERENCE_FIXTURE_DIRECTORY: ${{ runner.temp }}/origin-reference-fixtures
+        run: |
+          dotnet test rules-core/tests/RulesCore.Host.Tests/RulesCore.Host.Tests.csproj -c Release --filter 'FullyQualifiedName~OriginReferenceReadsUseActualExpandedSnapshotAndExactFingerprint|FullyQualifiedName~FirstPartyWikiSearchExcludesInternalTraitsBeforeCountingAndPaging'
+          git -C rules-core rev-parse HEAD > "$ORIGIN_REFERENCE_FIXTURE_DIRECTORY/core-commit.txt"
+          python3 - <<'PY'
+          import json, os, pathlib
+          root = pathlib.Path(os.environ["ORIGIN_REFERENCE_FIXTURE_DIRECTORY"])
+          captures = {p.name: json.loads(p.read_text()) for p in sorted(root.glob("*.json"))}
+          assert len(captures) == 16
+          assert len({v["fingerprint"] for v in captures.values()}) == 1
+          # Reproducible text handoff of non-character, authored catalog reference data.
+          packed = json.dumps(captures, ensure_ascii=True, separators=(",",":"))
+          for offset in range(0, len(packed), 4096):
+              print("CAPTURE_CHUNK", offset, json.dumps(packed[offset:offset+4096]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pinned-core-origin-reference-fixtures
+          path: ${{ runner.temp }}/origin-reference-fixtures/
+          if-no-files-found: error
