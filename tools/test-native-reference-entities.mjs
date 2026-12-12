@@ -250,6 +250,15 @@ assert.ok(!scopedLink(safe, old, "item.foreign-fixture"));
 assert.ok(![...safe.querySelectorAll("a")].some(a => a.getAttribute("href").startsWith("javascript:")));
 const unbound = registry.render(makeInput(old, injected, false).input);
 assert.equal(unbound.querySelector(".native-reference-links a"), null);
+// Internal first-party definitions remain available to contextual readers,
+// but must never use the direct generic detail renderer.
+const internalTrait = { id: "trait.internal-fixture", name: "Internal trait fixture", kind: "trait", description: "Unpopulated template." };
+const internalInput = makeInput(first, internalTrait);
+assert.throws(() => renderNativeDetail(main, internalInput.envelope, () => {}, null,
+    { reader: internalInput.reader }), /within their source references/);
+const foreignTrait = makeInput(modern, internalTrait);
+assert.equal(renderNativeDetail(main, foreignTrait.envelope, () => {}, null, { reader: foreignTrait.reader }), true);
+assert.match(main.textContent, /Internal trait fixture/);
 const unknown = { id: "unrecognized.fixture", name: "Unknown", kind: "unrecognized", data: { detail: "Kept" } };
 const unknownInput = makeInput(modern, unknown).input;
 assert.equal(registry.select(unknownInput).id, "generic");

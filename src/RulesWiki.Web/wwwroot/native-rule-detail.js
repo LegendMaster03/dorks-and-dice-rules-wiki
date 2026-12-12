@@ -49,6 +49,8 @@ export function createWikiNativeRendererRegistry(app = null) {
 export function renderNativeDetail(container, detail, onBack, app = null, options = {}) {
     const context = createRulesContext(options.context ?? detail);
     validateNativeEnvelope(context, options.ruleId ?? detail.rule?.id, detail);
+    if (context.rulesetId === DEFAULT_RULESET_ID && detail.rule.kind === "trait" && !options.originOccurrence)
+        throw new Error("Shared traits are displayed within their source references.");
     let lifecycle = options.lifecycle;
     if (!lifecycle) {
         if (!directLifecycles.has(container)) directLifecycles.set(container, createRenderLifecycle());
@@ -87,7 +89,9 @@ export function renderNativeDetail(container, detail, onBack, app = null, option
     // Foreign history will use the qualified keys in the catalog workstream.
     const finish = mounted => {
         if (mounted && lifecycle.isCurrent()) bindNativeClassStickyInset(container, lifecycle.signal);
-        if (mounted && lifecycle.isCurrent() && app) {
+        // A configured occurrence route cannot be represented by the bare-ID
+        // history format. Preserve the existing source reference instead.
+        if (mounted && lifecycle.isCurrent() && app && !input.originOccurrence) {
             if (app.rememberNativeReference) app.rememberNativeReference(context, detail.rule);
             else if (context.rulesetId === DEFAULT_RULESET_ID) rememberRule(detail.rule);
         }
