@@ -116,7 +116,17 @@ const rerender = renderBiologicalIndex(tree, input, { selectedId: red.selected.i
 assert.equal(rerender.querySelector("input").value, search.value);
 const view = renderBiologicalDetail(red, input);
 mount.append(view);
-assert.ok(view.querySelector('a[href="' + ruleRoute(context.rulesetId, "trait.breath-weapon") + '"]'));
+// A configured occurrence must not navigate to a bare shared trait template.
+const breathOccurrence = red.occurrences.find(x => x.canonicalTraitId === "trait.breath-weapon");
+const breathHeading = [...view.querySelectorAll("[data-occurrence-key]")]
+    .find(x => x.dataset.occurrenceKey === breathOccurrence.occurrenceKey).querySelector("h5 a");
+assert.ok(breathHeading);
+const breathUrl = new URL(breathHeading.href);
+assert.equal(breathUrl.pathname, ruleRoute(context.rulesetId, "trait.breath-weapon"));
+assert.equal(breathUrl.searchParams.get("originSelected"), red.selected.id);
+assert.equal(breathUrl.searchParams.get("originSource"), breathOccurrence.sourceId);
+assert.equal(breathUrl.searchParams.get("originPath"), breathOccurrence.path);
+assert.equal(view.querySelector('h5 a[href="' + ruleRoute(context.rulesetId, "trait.breath-weapon") + '"]'), null);
 assert.equal(view.querySelectorAll("[data-occurrence-key]").length, red.occurrences.length);
 assert.match(view.textContent, /Reference only/);
 assert.match(view.textContent, /Inherited reference occurrence/);

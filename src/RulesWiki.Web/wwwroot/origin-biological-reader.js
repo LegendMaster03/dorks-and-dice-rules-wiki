@@ -251,19 +251,20 @@ export function renderBiologicalDetail(model, input) {
             item.dataset.occurrenceKey = occurrence.occurrenceKey;
             const heading = node("h5");
             const name = trait.name ?? occurrence.localId ?? "Characteristic";
-            heading.append(occurrence.canonicalTraitId
-                ? renderStructuredReference(occurrence.canonicalTraitId, input, name)
-                : node("span", name + " (inline source definition)"));
-            item.append(heading, node("p", row.name + (occurrence.inherited ? " — Inherited reference occurrence" : " — Own authored occurrence")));
-            if (occurrence.canonicalTraitId && heading.firstChild?.tagName === "A") {
-                const configured = renderStructuredReference(occurrence.canonicalTraitId, input, "Read this source occurrence");
+            // A biological occurrence is a contextual reference, not a link to
+            // an unconfigured shared mechanical definition.
+            if (occurrence.canonicalTraitId) {
+                const configured = renderStructuredReference(occurrence.canonicalTraitId, input, name);
                 if (configured.tagName === "A") {
                     configured.href += "?" + new URLSearchParams({
                         originSelected: selected.id, originSource: row.id, originPath: occurrence.path, category: "origin-trait"
                     }).toString();
-                    item.append(configured);
                 }
+                heading.append(configured);
+            } else {
+                heading.append(node("span", name + " (inline source definition)"));
             }
+            item.append(heading, node("p", row.name + (occurrence.inherited ? " — Inherited reference occurrence" : " — Own authored occurrence")));
             const { reviewNotes, ...content } = trait;
             item.append(format(content, input));
             if (occurrence.bindings.length) item.append(disclosure("Configured source bindings", offerTable(occurrence.bindings, model, input)));
