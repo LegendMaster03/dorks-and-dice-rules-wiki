@@ -5,6 +5,7 @@
  */
 import { renderStructuredContent, renderNativeAttribution, renderStructuredReference } from "./native-presentation.js";
 import { nativeRuleIdentity } from "./rules-context.js";
+import { traitDescription } from "./trait-description-presentation.js";
 import { element } from "./ui.js";
 import { formatDetailValue, formatSize, formatSpeed, formatArmorClass, humanizeKey } from "./rule-renderer-support.js";
 import {
@@ -17,7 +18,7 @@ import {
 const FIRST = "first-party-001";
 const EQUIPMENT = new Set(["item", "baseitem", "item-group", "magic-variant", "item-property", "item-mastery", "item-type"]);
 const IMPORTED_ORIGINS = new Set(["race", "subrace", "species", "subspecies", "background"]);
-const NATIVE_ORIGINS = new Set(["species", "subspecies", "ancestry", "heritage", "origination", "origin-trait", "manifestation", "upbringing", "background",
+const NATIVE_ORIGINS = new Set(["species", "subspecies", "ancestry", "heritage", "origination", "manifestation", "upbringing", "background",
     "construct-component", "construct-design", "construct-material", "construct-enhancement", "construct-power-source",
     "crafting-recipe", "crafting-material"]);
 const SKILLS = new Set(["skill", "skill-family", "competency", "competency-category"]);
@@ -83,7 +84,7 @@ function content(input, value) {
 const referenceFields = new Set(["catalogReferences", "parentId", "baseItemId", "variantOf", "traitId",
     "parentSkill", "childSkills", "family", "competencyIds", "skillId", "skill", "actionId",
     "craftingRecipeId", "producesDefinitionId", "speciesId", "subspeciesId", "parentSpecies", "parentAncestry",
-    "parent", "defaultUpbringing", "ruleId", "groupIds", "requiresTraitDefinitionId"]);
+    "parent", "defaultUpbringing", "ruleId", "groupIds", "parentGroupIds", "requiresTraitDefinitionId"]);
 function explicitReferences(record, rulesetId) {
     const ids = new Set();
     const add = value => {
@@ -202,10 +203,39 @@ function equipment(input) {
 }
 function nativeEquipment(input) {
     const r = payload(input);
-    return frame(input, { summary: [["Reference type", nameOf(input.rule.kind)],
+    const article = frame(input, { summary: [["Reference type", nameOf(input.rule.kind)],
         ["Equipment category", format(r.equipmentCategory)]],
-        sections: [["Description", r.description], ["Qualification groups", r.groupIds]],
-        consumed: ["description", "groupIds"] });
+        sections: [["Description", r.description], ["Qualification groups", r.groupIds], ["Parent qualification groups",r.parentGroupIds]],
+        consumed: ["description", "groupIds", "parentGroupIds", "traitGrants"] });
+    if (!Array.isArray(r.traitGrants) || !r.traitGrants.length) return article;
+    // Only authored direct grants from this type/group. Group links preserve
+    // ancestry; Core, not Wiki, derives applicable personal entitlements.
+    const section = element("section",{className:"rules-core-structured-section"},
+        element("h3",{text:"Equipment properties and Mastery"}));
+    for (const [index, grant] of r.traitGrants.entries()) {
+        if (!validNativeId(grant.traitId)) continue;
+        const link = renderStructuredReference(grant.traitId,input);
+        if (link.tagName === "A") link.href += "?" + new URLSearchParams({equipmentSource:input.rule.id,equipmentGrant:String(index)});
+        section.append(element("p",{},link),content(input,Object.fromEntries(Object.entries(grant).filter(([key])=>key!=="traitId"))));
+    }
+    article.append(section);
+    return article;
+}
+export async function renderEquipmentTraitUsage(input) {
+    const request = input.equipmentUsage;
+    if (!request || !input.references || !["equipment-mastery","equipment-property"].includes(input.record.traitCategory))
+        throw Error("Equipment trait usage unavailable.");
+    const owner = await input.references.resolve(request.sourceId);
+    if (input.lifecycle && !input.lifecycle.isCurrent()) return null;
+    const r = owner.rule.definition;
+    const grant = r.traitGrants?.[request.index];
+    if (!["equipment-type","equipment-group"].includes(owner.rule.kind) || grant?.traitId !== input.rule.id)
+        throw Error("Equipment trait occurrence not present in the selected source.");
+    const prose = traitDescription(input.descriptionPresentation,input.record.description);
+    const article = frame(input,{summary:[["Reference type",input.record.traitCategory === "equipment-mastery" ? "Equipment Mastery" : "Equipment property"]],
+        sections:[["Rules",prose],["Authored grant requirements",grant]],consumed:["description"],disclose:true});
+    article.prepend(element("p",{},renderStructuredReference(owner.rule.id,input,owner.rule.name)));
+    return article;
 }
 function importedOrigin(input) {
     const r = payload(input);
@@ -298,6 +328,7 @@ export function registerNativeRenderers(registry) {
         has(payload(i), ["level", "school", "header", "castingTime", "time"]), spell);
     add("equipment", i => imported(i) && EQUIPMENT.has(i.rule.kind) &&
         has(payload(i), ["type", "entries", "rarity", "requires", "inherits", "items", "abbreviation", "template", "baseItemId"]), equipment);
+    add("equipment-trait-usage", i => first(i) && i.rule.kind === "trait" && !!i.equipmentUsage, renderEquipmentTraitUsage, 40);
     add("native-equipment", i => first(i) && ["equipment-group", "equipment-type"].includes(i.rule.kind) &&
         has(payload(i), ["equipmentCategory", "groupIds"]), nativeEquipment);
     add("imported-origin", i => imported(i) && IMPORTED_ORIGINS.has(i.rule.kind) &&

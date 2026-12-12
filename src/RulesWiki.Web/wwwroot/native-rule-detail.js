@@ -49,7 +49,7 @@ export function createWikiNativeRendererRegistry(app = null) {
 export function renderNativeDetail(container, detail, onBack, app = null, options = {}) {
     const context = createRulesContext(options.context ?? detail);
     validateNativeEnvelope(context, options.ruleId ?? detail.rule?.id, detail);
-    if (context.rulesetId === DEFAULT_RULESET_ID && detail.rule.kind === "trait" && !options.originOccurrence)
+    if (context.rulesetId === DEFAULT_RULESET_ID && detail.rule.kind === "trait" && !options.originOccurrence && !options.equipmentUsage)
         throw new Error("Shared traits are displayed within their source references.");
     let lifecycle = options.lifecycle;
     if (!lifecycle) {
@@ -59,7 +59,7 @@ export function renderNativeDetail(container, detail, onBack, app = null, option
     const reader = options.reader ?? (app?.api?.getNativeRule && app?.api?.searchNativeRules
         ? createRulesetReader(app.api, context, context.rulesetId === DEFAULT_RULESET_ID ? app.wikiIndex?.packageDescriptor : null) : null);
     const input = createPresentationInput(context, detail, reader, {
-        toolBasePath: app?.hostContext?.toolBasePath ?? "", onBack, lifecycle, originOccurrence: options.originOccurrence ?? null,
+        toolBasePath: app?.hostContext?.toolBasePath ?? "", onBack, lifecycle, originOccurrence: options.originOccurrence ?? null, equipmentUsage: options.equipmentUsage ?? null,
         renderSource: app?.renderNativeSource ? value => app.renderNativeSource(value) : null
     });
     const registry = app
@@ -68,6 +68,8 @@ export function renderNativeDetail(container, detail, onBack, app = null, option
     const selected = registry.select(input);
     if (input.originOccurrence && selected.id !== "origins.characteristic")
         throw new Error("Characteristic occurrence reference unavailable.");
+    if (input.equipmentUsage && selected.id !== "reference.equipment-trait-usage")
+        throw new Error("Equipment trait occurrence reference unavailable.");
     const result = mountNativePresentation(container, { render: value => selected.render(value) }, input, {
         decorate: content => {
             if (selected.id === LEGACY_NATIVE_RENDERER) return content;
@@ -91,7 +93,7 @@ export function renderNativeDetail(container, detail, onBack, app = null, option
         if (mounted && lifecycle.isCurrent()) bindNativeClassStickyInset(container, lifecycle.signal);
         // A configured occurrence route cannot be represented by the bare-ID
         // history format. Preserve the existing source reference instead.
-        if (mounted && lifecycle.isCurrent() && app && !input.originOccurrence) {
+        if (mounted && lifecycle.isCurrent() && app && !input.originOccurrence && !input.equipmentUsage) {
             if (app.rememberNativeReference) app.rememberNativeReference(context, detail.rule);
             else if (context.rulesetId === DEFAULT_RULESET_ID) rememberRule(detail.rule);
         }

@@ -30,12 +30,19 @@ export function readOriginOccurrenceRoute(path, search, context, rule) {
         route.kind !== "rule" || route.rulesetId !== context.rulesetId || route.ruleId !== rule.id) return null;
     const params = new URLSearchParams(search);
     const keys = ["originSelected", "originSource", "originPath"];
-    if (!keys.some(key => params.has(key))) return null;
-    if (rule.kind !== "origin-trait" || keys.some(key => params.getAll(key).length !== 1))
+    const index = params.getAll("originUsage");
+    if (!keys.some(key => params.has(key)) && !index.length) return null;
+    if (rule.kind !== "trait") throw new Error("Invalid characteristic occurrence route.");
+    if (index.length) {
+        if (index.length !== 1 || index[0] !== "characteristic" || keys.some(key => params.has(key)))
+            throw new Error("Invalid characteristic usage route.");
+        return {context, canonicalTraitId:rule.id, indexOnly:true};
+    }
+    if (keys.some(key => params.getAll(key).length !== 1))
         throw new Error("Invalid characteristic occurrence route.");
     const [selectedSourceId, sourceId, occurrencePath] = keys.map(key => params.get(key));
     nativeRuleIdentity(selectedSourceId); nativeRuleIdentity(sourceId);
-    if (!/^\/traits\/(0|[1-9][0-9]*)$/.test(occurrencePath)) throw new Error("Invalid characteristic occurrence route.");
+    if (!/^\/(traits|operationalOriginTraitIds|installedOriginTraitIds)\/(0|[1-9][0-9]*)$/.test(occurrencePath)) throw new Error("Invalid characteristic occurrence route.");
     return {context, canonicalTraitId:rule.id, selectedSourceId, sourceId, path:occurrencePath};
 }
 

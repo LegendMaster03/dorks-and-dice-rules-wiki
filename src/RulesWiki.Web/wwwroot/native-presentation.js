@@ -47,6 +47,8 @@ export function createPresentationInput(context, envelope, reader, options = {})
         renderSource: options.renderSource ?? null,
         onBack: options.onBack ?? null,
         originOccurrence: options.originOccurrence ?? null,
+        equipmentUsage: options.equipmentUsage ?? null,
+        descriptionPresentation: envelope.descriptionPresentation ?? null,
         lifecycle: options.lifecycle ?? null });
 }
 export function createNativeRendererRegistry(fallback = renderGenericNative) {

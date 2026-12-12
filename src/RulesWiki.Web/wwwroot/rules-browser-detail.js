@@ -89,11 +89,20 @@ export async function renderRuleDetailPane(
             const token = lifecycle.begin(context, referenceIdentity);
             const lease = Object.freeze({ ...token, isCurrent: () => token.isCurrent() && isCurrent() });
             const query = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
-            const originOccurrence = ["originSelected", "originSource", "originPath"].some(key => query.has(key))
+            const originOccurrence = ["originSelected", "originSource", "originPath", "originUsage"].some(key => query.has(key))
                 ? readOriginOccurrenceRoute(currentToolRoute(app), query, context, detail.native.rule) : null;
             if (originOccurrence && !originsEnabled(reader)) throw new Error("Characteristic occurrence reference unavailable.");
+            let equipmentUsage = null;
+            if (query.has("equipmentSource") || query.has("equipmentGrant")) {
+                const sourceId = query.get("equipmentSource"), index = query.get("equipmentGrant");
+                if (originOccurrence || context.rulesetId !== DEFAULT_RULESET_ID || detail.native.rule.kind !== "trait" ||
+                    query.getAll("equipmentSource").length !== 1 || query.getAll("equipmentGrant").length !== 1 ||
+                    !sourceId || !/^(0|[1-9][0-9]*)$/.test(index ?? "") || Number(index) > 10000)
+                    throw new Error("Invalid equipment trait usage route.");
+                equipmentUsage = {sourceId,index:Number(index)};
+            }
             const mounted = await renderNativeDetail(container, detail.native, onBackToList, app,
-                { context, reader, lifecycle: lease, ruleId: referenceIdentity, originOccurrence });
+                { context, reader, lifecycle: lease, ruleId: referenceIdentity, originOccurrence, equipmentUsage });
             if (mounted && lease.isCurrent()) {
                 appendOriginWorkspaceReturn(app, container, detail.native.rule, originOccurrence);
                 app.presentRenderedFragment?.(container);
