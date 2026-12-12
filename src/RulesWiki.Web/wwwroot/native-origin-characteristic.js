@@ -62,7 +62,7 @@ const readable = (k,v) => {
         || (k === "value" && v === "proficiency-bonus")) return token(v);
     return v;
 };
-const referenceFields = new Set(["ruleId","traitId","canonicalTraitId","requiresTraitDefinitionId","spellId","targetId"]);
+const referenceFields = new Set(["ruleId","spellId","targetId"]);
 function exactReference(key, value, input) {
     if (!referenceFields.has(key) || typeof value !== "string") return null;
     try { nativeRuleIdentity(value); } catch { return null; }
@@ -215,6 +215,12 @@ export async function renderOriginCharacteristic(input,{occurrence = input.origi
         throw Error("Invalid characteristic relationship projection.");
     if (!sameContext(input.context,occurrence.context) || occurrence.canonicalTraitId !== input.rule.id)
         throw Error("Characteristic usage snapshot or identity mismatch.");
+    if (occurrence.indexOnly) {
+        const hierarchy = assertSnapshot(input.context,await reader.originHierarchy("characteristics"));
+        if (!current(input)) return null;
+        if (!hierarchy.rows.some(row=>row.id===input.rule.id && row.characteristicFamilies.length>0))
+            throw Error("Trait is not an Origin characteristic usage.");
+    }
     const configured = occurrence.indexOnly ? null : await readCharacteristicOccurrence(input,occurrence,relationships);
     const trait = configured?.occurrence.trait ?? r;
     if (!current(input)) return null;

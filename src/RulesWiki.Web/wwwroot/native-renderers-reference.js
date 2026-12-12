@@ -228,7 +228,7 @@ export async function renderEquipmentTraitUsage(input) {
     const owner = await input.references.resolve(request.sourceId);
     if (input.lifecycle && !input.lifecycle.isCurrent()) return null;
     const r = owner.rule.definition;
-    const grant = r.traitGrants?.[request.index];
+    const grant = Array.isArray(r.traitGrants) ? r.traitGrants[request.index] : null;
     if (!["equipment-type","equipment-group"].includes(owner.rule.kind) || grant?.traitId !== input.rule.id)
         throw Error("Equipment trait occurrence not present in the selected source.");
     const prose = traitDescription(input.descriptionPresentation,input.record.description);

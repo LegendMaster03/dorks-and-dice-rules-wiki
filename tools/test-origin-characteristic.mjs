@@ -36,6 +36,7 @@ const reverseStub = id => {
 };
 function makeReader({reverse=reverseStub,source=id=>captured("source-",id),ctx=context,desc=descriptor}={}) {
     return createRulesetReader({
+        getNativeOriginHierarchy:async()=>captured("hierarchy-","characteristics"),
         getNativeOriginTraitSources:async (r,f,id)=>{calls.push(["reverse",r,f,id]);return reverse(id);},
         getNativeOriginSource:async(r,f,id)=>{calls.push(["source",r,f,id]);return source(id);},
         searchNativeRules:async()=>{throw Error("Unexpected catalog crawl");},
@@ -116,7 +117,7 @@ for(const [id,expectEarth] of [["species.dwarf",false],["ancestry.gnome.rock",tr
 const determination=await show("trait.human-determination");
 match(determination,/before roll/i);match(determination,/short or long rest/i);match(determination,/Stacks with existing advantageNo/i);
 match(await show("trait.level-based-vitality"),/Maximum HP per character level1/);
-match(await show("trait.adaptable-learning"),/Additional ranks at character level14/i);
+match(await show("trait.adaptable-learning"),/former Skill rank advancement benefit is retired/i);
 const darkness=await show("trait.darkness");
 match(darkness,/Character level5/);match(darkness,/Free uses1/);match(darkness,/Slot castingYes/i);
 match(darkness,/spellcasting ability/i);

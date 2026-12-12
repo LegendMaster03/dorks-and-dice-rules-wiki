@@ -15,7 +15,7 @@ import {
     setButtonBusy
 } from "./ui.js";
 import { renderNativeDetail } from "./native-rule-detail.js";
-import { DEFAULT_RULESET_ID, createRulesContext, createRenderLifecycle, validateNativeEnvelope } from "./rules-context.js";
+import { DEFAULT_RULESET_ID, createRulesContext, createRenderLifecycle, validateNativeEnvelope, ruleRoute } from "./rules-context.js";
 import { createRulesetReader } from "./native-presentation.js";
 import { renderResolvedRule } from "./rule-renderers.js";
 import { renderSemanticComparison } from "./semantic-comparison.js";
@@ -567,15 +567,17 @@ function humanizeEntityType(entityType) {
 
 /** Return from any canonical native detail, including search and recent history. */
 function appendOriginWorkspaceReturn(app, container, rule, occurrence) {
-    if (!originsEnabled(app.rulesetReader)) return;
+    if (!originsEnabled(app.rulesetReader) || (rule.kind === "trait" && !occurrence)) return;
     const target = originWorkspaceForRule(rule);
     const tabs = container.querySelector(".rules-core-version-tabs");
     if (!target || !tabs) return;
     const base = (app.hostContext.toolBasePath ?? "/tools/rules-wiki").replace(/\/$/, "");
-    const href = occurrence
+    const selected = occurrence && !occurrence.indexOnly;
+    const biological = selected && occurrence.path.startsWith("/traits/");
+    const href = biological
         ? originRoute("species-and-ancestries") + "?" + new URLSearchParams({ originRecord: occurrence.selectedSourceId })
-        : originRoute(...target);
+        : selected ? ruleRoute(DEFAULT_RULESET_ID,occurrence.selectedSourceId) : originRoute(...target);
     tabs.prepend(element("a", { className: "wiki-context-back",
-        text: occurrence ? "Back to source lineage" : "Back to " + originTitle(target[0]),
+        text: biological ? "Back to source lineage" : selected ? "Back to owning Construct source" : "Back to " + originTitle(target[0]),
         attributes: { href: base + href } }));
 }
