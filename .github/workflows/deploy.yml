@@ -27,6 +27,11 @@ jobs:
       - name: Require a running native Core before replacing Wiki
         run: python3 tools/deploy_native_wiki.py preflight
       - name: Build commit-pinned Wiki
-        run: docker build --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "dorks-and-dice-rules-wiki:rewrite-$RELEASE_SHA" -f src/RulesWiki.Web/Dockerfile .
+        run: docker build --pull --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "dorks-and-dice-rules-wiki:rewrite-$RELEASE_SHA" -f src/RulesWiki.Web/Dockerfile .
+      - name: Verify current .NET runtime
+        uses: LegendMaster03/dorks-and-dice-site/.github/actions/verify-dotnet@ca60526e55c44aec62298ff349caa84a75324226
+        with:
+          image: dorks-and-dice-rules-wiki:rewrite-${{ env.RELEASE_SHA }}
+
       - name: Deploy and observe Wiki
         run: python3 tools/deploy_native_wiki.py deploy
