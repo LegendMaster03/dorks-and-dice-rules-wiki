@@ -26,6 +26,9 @@ jobs:
           node-version: "24.x"
       - name: Restore
         run: dotnet restore dorks-and-dice-rules-wiki.slnx
+
+      - name: Audit direct and transitive NuGet dependencies
+        run: dotnet list dorks-and-dice-rules-wiki.slnx package --vulnerable --include-transitive --no-restore
       - name: Full C# test suite including native operation integration
         run: dotnet test dorks-and-dice-rules-wiki.slnx --configuration Release --no-restore
       - name: Browser syntax and native-first contract
@@ -57,7 +60,12 @@ jobs:
           docker compose -f docker-compose.yml config >/dev/null
           docker compose -f docker-compose.yml -f docker-compose.private-tunnel.yml config >/dev/null
       - name: Build container
-        run: docker build -t dorks-and-dice-rules-wiki:test -f src/RulesWiki.Web/Dockerfile .
+        run: docker build --pull -t dorks-and-dice-rules-wiki:test -f src/RulesWiki.Web/Dockerfile .
+
+      - name: Verify current .NET runtime
+        uses: LegendMaster03/dorks-and-dice-site/.github/actions/verify-dotnet@ca60526e55c44aec62298ff349caa84a75324226
+        with:
+          image: dorks-and-dice-rules-wiki:test
       - name: Smoke test stateless Wiki host
         run: |
           set -euo pipefail
