@@ -130,10 +130,7 @@ mechanics. Display the native Level and the Standard, Base, Touch, Flat-Footed,
 and Exposed Touch values calculated by Core. Imported 3.x and 5.x statblocks
 remain static and keep their existing source presentation.
 
-The connected Dragon view only exposes the creature-only recipe. A later NPC
-class editor will deduct explicitly allocated class or other progression levels
-from total level, then pass the remaining creature level to the same statblock
-model. For example, a total-level-10 NPC with Warrior 3 uses creature level 7.
-Do not expose an editable class field before Rules Core can resolve the
-allocation. The read-only preview does not initiate an encounter or declare an
-ability executable.
+This view previews only creature-built statblocks. The selected level advances
+the creature directly and does not allocate levels to NPC classes. Origin-built
+NPCs instead advance through an NPC class, with Origin benefits applied separately.
+The read-only preview does not start an encounter or execute an ability.
