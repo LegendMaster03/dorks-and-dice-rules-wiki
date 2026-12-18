@@ -28,6 +28,8 @@ export function packageDescriptor(context, descriptor) {
         capabilities: Object.freeze({ read: true, write: false,
             ...(c.rulesetId === "first-party-001" && descriptor.capabilities.originReferenceContractVersion === 1
                 ? { originReferenceContractVersion: 1 } : {}),
+            ...(c.rulesetId === "first-party-001" && descriptor.capabilities.creatureReferenceContractVersion === 1
+                ? { creatureReferenceContractVersion: 1 } : {}),
             ...(c.rulesetId === "first-party-001" && descriptor.capabilities.classReferenceContractVersion === 1
                 ? { classReferenceContractVersion: 1 } : {}) }), metadata });
 }

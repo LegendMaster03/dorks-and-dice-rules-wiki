@@ -81,6 +81,7 @@ public sealed class RulesCoreUiOperationDispatcher(IRulesCorePrivateClient rules
             "getNativeRule" when arguments.Length == 2 => Get(
                 $"/api/private/rulesets/{Escape(Id(arguments, 0))}/rules/{Escape(Id(arguments, 1, rule: true))}"),
             "getNativeClassReference" when arguments.Length == 4 => ClassReference(arguments),
+            "getNativeCreatureReference" when arguments.Length == 4 => CreatureReference(arguments),
             "getNativeOriginHierarchy" when arguments.Length == 3 => Origin(arguments, "hierarchy"),
             "getNativeOriginSource" when arguments.Length == 3 => Origin(arguments, "source"),
             "getNativeOriginTraitSources" when arguments.Length == 3 => Origin(arguments, "trait-sources"),
@@ -138,6 +139,17 @@ public sealed class RulesCoreUiOperationDispatcher(IRulesCorePrivateClient rules
         }
         catch (JsonException) { return false; }
     }
+    private static RulesCorePrivateRequest CreatureReference(JsonElement[] arguments)
+    {
+        var ruleset = Id(arguments, 0);
+        var id = Id(arguments, 2, rule: true);
+        if (ruleset != "first-party-001" || !id.StartsWith("monster.", StringComparison.Ordinal) ||
+            arguments[1].ValueKind != JsonValueKind.String || !ValidFingerprint(arguments[1].GetString()) ||
+            arguments[3].ValueKind != JsonValueKind.Number || !arguments[3].TryGetInt32(out var level) ||
+            level is < 1 or > 20) throw new InvalidDataException();
+        return Get($"/api/private/rulesets/{Escape(ruleset)}/creature-reference/{Escape(id)}?fingerprint={Escape(arguments[1].GetString()!)}&level={level}");
+    }
+
     private static RulesCorePrivateRequest ClassReference(JsonElement[] arguments)
     {
         var ruleset = Id(arguments, 0);
@@ -201,6 +213,19 @@ public sealed class RulesCoreUiOperationDispatcher(IRulesCorePrivateClient rules
             var fingerprint = Uri.UnescapeDataString(encoded);
             if (!ValidFingerprint(fingerprint) || Escape(fingerprint) != encoded) return false;
             return OriginTarget(path[6], path[7]);
+        }
+        if (path.Length == 7 && path[4] == "first-party-001" && path[5] == "creature-reference")
+        {
+            if (parts.Length != 2 || !IsRuleId(path[6]) ||
+                !path[6].StartsWith("monster.", StringComparison.Ordinal)) return false;
+            var query = parts[1].Split('&');
+            if (query.Length != 2 || !query[0].StartsWith("fingerprint=", StringComparison.Ordinal) ||
+                !query[1].StartsWith("level=", StringComparison.Ordinal)) return false;
+            var encoded = query[0]["fingerprint=".Length..];
+            var fp = Uri.UnescapeDataString(encoded);
+            var rawLevel = query[1]["level=".Length..];
+            return ValidFingerprint(fp) && Escape(fp) == encoded && int.TryParse(rawLevel, out int level) &&
+                level is >= 1 and <= 20 && level.ToString(System.Globalization.CultureInfo.InvariantCulture) == rawLevel;
         }
         if (path.Length == 7 && path[4] == "first-party-001" && path[5] == "class-reference")
         {

@@ -18,6 +18,16 @@ export function createRulesetReader(api, context, descriptor = null) {
                     throw new Error("Invalid class reference preview envelope.");
                 return result.preview;
             } } : {}),
+        ...(authorized?.capabilities.creatureReferenceContractVersion === 1 && typeof api.getNativeCreatureReference === "function"
+            ? { async creatureReference(ruleId, level) {
+                nativeRuleIdentity(ruleId);
+                if (!Number.isInteger(level) || level < 1 || level > 20) throw new Error("Invalid creature level.");
+                const result = assertSnapshot(c, await api.getNativeCreatureReference(c.rulesetId, c.fingerprint, ruleId, level));
+                if (result.contractVersion !== 1 || result.ruleId !== ruleId || !Array.isArray(result.presets) ||
+                    result.preview?.creatureLevel !== level || result.preview?.definitionId !== ruleId)
+                    throw new Error("Invalid creature reference preview envelope.");
+                return result;
+            } } : {}),
         async search(filters = {}) {
             const response = assertSnapshot(c, await api.searchNativeRules(c.rulesetId, filters));
             if (!Array.isArray(response.rules) || !Number.isInteger(response.total) || response.total < 0)
