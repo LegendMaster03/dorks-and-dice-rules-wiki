@@ -4,6 +4,7 @@ import { wrapClassOptionNavigation } from "./native-class-option-navigation.js";
 import { renderNestedClassOptions } from "./native-class-customization.js";
 import { renderNativeClass } from "./native-class-detail.js";
 import { bindNativeClassStickyInset } from "./native-class-navigation.js";
+import { renderNativeCreatureLevelPreview } from "./native-creature-level-preview.js";
 import { renderNativeMonster } from "./native-monster-detail.js";
 import { renderConditionDefinition } from "./condition-detail.js";
 import { browserHref } from "./rules-browser-routing.js";
@@ -158,7 +159,10 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
         // Preserve the existing native monster renderer on Wiki main.
         // Monster content remains owned by its specialized stat-block view.
         article.classList.add("rules-wiki-monster-article");
-        article.replaceChildren(renderNativeMonster(payload, renderNativeValue));
+        const body = rule.definition.definition ?? rule.definition;
+        article.replaceChildren(typeof body.progressionId === "string"
+            ? renderNativeCreatureLevelPreview(reader, rule)
+            : renderNativeMonster(payload, renderNativeValue));
     } else if (rule.kind === "class") {
         // The native class document owns the progression. Individual feature
         // definitions remain separate native rules, fetched only on expansion.

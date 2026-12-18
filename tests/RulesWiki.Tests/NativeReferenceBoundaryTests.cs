@@ -34,6 +34,25 @@ public sealed class NativeReferenceBoundaryTests
     }
 
     [Fact]
+    public void CreatureReferenceUsesAnExplicitLevelBoundPrivateRead()
+    {
+        const string op = "getNativeCreatureReference";
+        var args = JsonSerializer.Deserialize<JsonElement[]>(
+            """["first-party-001","snap","monster.dragon-gold",7]""")!;
+        var held = RulesCoreUiOperationDispatcher.BuildRequest(op,args);
+        Assert.Equal(HttpMethod.Get,held.Method);
+        Assert.Equal("/api/private/rulesets/first-party-001/creature-reference/monster.dragon-gold?fingerprint=snap&level=7", held.PathAndQuery);
+        foreach (var invalid in new[] {
+            """["first-party-001","snap","monster.dragon-gold",0]""",
+            """["first-party-001","snap","monster.dragon-gold",21]""",
+            """["dnd-5e","snap","monster.dragon-gold",7]""",
+            """["first-party-001","snap","class.bard",7]"""
+        })
+            Assert.Throws<InvalidDataException>(() => RulesCoreUiOperationDispatcher.BuildRequest(
+                op, JsonSerializer.Deserialize<JsonElement[]>(invalid)!));
+    }
+
+    [Fact]
     public void ClassReferenceIsAnExplicitPrivateReadWithBoundedPrimitiveInputs()
     {
         var arguments = JsonSerializer.Deserialize<JsonElement[]>(
