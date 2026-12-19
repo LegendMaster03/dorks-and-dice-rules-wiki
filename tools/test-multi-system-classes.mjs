@@ -134,6 +134,8 @@ assert.match(firstRoot.textContent, /Alpha 0.3.1/);
 assert.match(firstRoot.textContent, /Class customization/);
 assert.ok(firstRoot.querySelector(".native-class-table"));
 assert.equal(firstRoot.querySelectorAll(".native-class-customization-system").length, 3);
+// Let the native-only asynchronous feat reference settle before checking foreign reads.
+await delay();
 
 // Both imported Warlocks share the existing class surface, but never their
 // native definitions, feature links, or scoped reading state.
@@ -141,7 +143,8 @@ for (const context of [legacy, modern]) {
     reads.length = 0;
     let root = mount(context, "class.warlock");
     await delay();
-    assert.equal(reads.length, 0, "Initial class mount must not fetch feature definitions.");
+    assert.equal(reads.length, 0, "Imported class mount must not fetch native class references.");
+    assert.equal(root.querySelector('[data-general-feat-progression="true"]'), null);
     assert.equal(root.querySelector("h2").textContent, "Warlock");
     assert.doesNotMatch(root.textContent, /Alpha 0.3.1/);
     assert.ok(root.querySelector(".native-class-navigation .wiki-mobile-section-select"));

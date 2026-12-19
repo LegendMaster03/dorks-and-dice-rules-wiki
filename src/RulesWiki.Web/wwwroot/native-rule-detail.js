@@ -182,7 +182,7 @@ function renderLegacyNativeDetail(container, detail, onBack, app, reader) {
             hrefForRule,
             getRule: reader ? id => reader.resolve(id) : null,
             searchRules: reader ? filters => reader.search(filters) : null,
-            catalogFingerprint: detail.fingerprint
+            catalogFingerprint: detail.fingerprint, rulesetId: detail.rulesetId
         });
         const artistic = classPage.querySelector(".native-class-artistic-progression");
         const preview = renderClassReferencePreview(reader, rule.id, artistic?.referenceTableOptions ?? {});

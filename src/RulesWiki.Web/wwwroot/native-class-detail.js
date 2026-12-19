@@ -647,7 +647,7 @@ function renderOther(definition, renderValue) {
 export function renderNativeClass(rule, {
     renderValue, hrefForRule = id => `/rules/${encodeURIComponent(id)}`,
     getRule = null, searchRules = null, catalogFingerprint = null,
-    presentation = null, context = null, lifecycle = null, additionalSections = []
+    presentation = null, context = null, lifecycle = null, additionalSections = [], rulesetId = context?.rulesetId
 } = {}) {
     if (!rule || (rule.kind !== "class" && !(presentation && rule.kind === "subclass")) || !rule.definition) throw new Error("A native class rule is required.");
     if (typeof renderValue !== "function") throw new Error("A safe native-value renderer is required.");
@@ -724,6 +724,35 @@ export function renderNativeClass(rule, {
                 features.sectionNode.append(schedule);
             } } : null;
     const progression = renderProgression(rows, renderValue, firstLevel, registerLabel, hrefForRule, presentation, artisticSystem);
+    if (!presentation && rulesetId === "first-party-001" && catalogFingerprint && loadRule) {
+        const id = "rule.general-feat-progression";
+        void loadRule(id).then(envelope => {
+            const record = envelope?.rule?.definition;
+            const schedule = record?.definition;
+            const limit = schedule?.maximumCharacterLevel;
+            if (envelope?.rule?.id !== id || envelope.rule.kind !== "ruleChapter" ||
+                record?.id !== id || record.kind !== "ruleChapter" ||
+                !Number.isInteger(limit) || limit < 1 || limit > 20 ||
+                !Array.isArray(schedule.segments) || schedule.segments.length < 1 ||
+                schedule.segments.length > 20) return;
+            const levels = [];
+            let level = 0;
+            for (const segment of schedule.segments) {
+                const interval = segment?.interval;
+                const count = segment?.opportunities;
+                if (!Number.isInteger(interval) || interval < 1 || interval > limit ||
+                    !Number.isInteger(count) || count < 1 || count > limit ||
+                    level + interval * count > limit) return;
+                for (let i = 0; i < count; i++) levels.push(level += interval);
+            }
+            progression.sectionNode.append(node("section", {
+                className: "native-class-scheduled-features", attributes: { "data-general-feat-progression": "true" }
+            }, node("h4", { text: "General feats (character level)" }),
+            node("p", { text: `Total character levels: ${levels.join(", ")}. Use this schedule when playing with shared general feats, not in addition to a class's Ability Score Improvement schedule.` }),
+            node("a", { text: "General Feat Progression rules", attributes: { href: hrefForRule(id) } })));
+        }).catch(() => { /* Older or unavailable Core snapshots do not publish the rule. */ });
+    }
+
     // A progression link must reveal its destination before the browser follows
     // the fragment. Otherwise the anchor sits inside two closed <details> and
     // the click appears to do nothing. Keep the native anchor behavior intact.
