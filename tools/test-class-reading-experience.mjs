@@ -8,6 +8,9 @@ import { JSDOM } from "jsdom";
 const fixture = JSON.parse(await readFile(new URL("./fixtures/native-class-reading.json", import.meta.url)));
 const records = Object.values(fixture).filter(record => record.id);
 records.push(...fixture["features/classes/warlock/features.json"].classFeatures);
+records.push({ id: "rule.general-feat-progression", name: "General Feat Progression", kind: "ruleChapter",
+    definition: { maximumCharacterLevel: 20, segments: [{ interval: 4, opportunities: 4 },
+        { interval: 3, opportunities: 1 }] } });
 const fingerprint = "a".repeat(64);
 const dom = new JSDOM('<main id="tool-root" data-tool-context-url="/context"></main>', {
     url: "https://site.test/tools/rules-wiki/rules/class.warlock?q=Warlock", pretendToBeVisual: true
@@ -53,6 +56,14 @@ const wait = async predicate => {
 await import("../src/RulesWiki.Web/wwwroot/app.js");
 await wait(() => document.querySelector(".native-class-option-overview"));
 const root = document.querySelector(".native-class-reference");
+await wait(() => root.querySelector('[data-general-feat-progression="true"]'));
+const generalFeats = root.querySelector('[data-general-feat-progression="true"]');
+assert.ok(generalFeats?.closest("#native-class-progression"), "Shared feats are a separate Advancement reference");
+assert.equal(generalFeats.closest("table"), null);
+assert.match(generalFeats.textContent, /Total character levels: 4, 8, 12, 16, 19/);
+assert.match(generalFeats.textContent, /not in addition/);
+assert.match(generalFeats.querySelector("a").getAttribute("href"), /rule.general-feat-progression$/);
+
 const systems = [...root.querySelectorAll(".native-class-customization-system")];
 const patron = systems.find(system => system.querySelector("summary strong").textContent === "Patron");
 assert.equal(patron.querySelectorAll("input, select, .native-class-customization-option-detail").length, 0);
